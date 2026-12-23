@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import worker,{validSignature} from './worker.mjs';
+const secret='test-secret',id='123456',rid='request-1',ts=String(Date.now());
+const enc=new TextEncoder(),key=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+const sig=Buffer.from(await crypto.subtle.sign('HMAC',key,enc.encode('id:'+id+';request-id:'+rid+';ts:'+ts+';'))).toString('hex');
+const request=(id,signature)=>new Request('https://sijakcrm.pages.dev/api/mp/webhook?data.id='+id,{method:'POST',headers:{'x-request-id':rid,'x-signature':'ts='+ts+',v1='+signature}});
+assert.equal(await validSignature(request(id,sig),secret),true);
+assert.equal(await validSignature(request('123457',sig),secret),false);
+assert.equal(await validSignature(request(id,'0'.repeat(64)),secret),false);
+const env={APP_ORIGIN:'https://sijakcrm.pages.dev'};
+let r=await worker.fetch(new Request(env.APP_ORIGIN+'/api/health'),env);assert.equal(r.status,200);assert.equal((await r.json()).configured,false);
+r=await worker.fetch(new Request(env.APP_ORIGIN+'/api/me'),env);assert.equal(r.status,401);
+r=await worker.fetch(new Request(env.APP_ORIGIN+'/api/subscribe',{method:'POST',headers:{origin:'https://evil.example','content-type':'application/json'},body:'{}'}),env);assert.equal(r.status,403);
+r=await worker.fetch(request(id,'0'.repeat(64)),{...env,MP_WEBHOOK_SECRET:secret});assert.equal(r.status,401);
+console.log('OK: validación HMAC, rechazo de firma alterada, estado sin configuración, autenticación requerida, CSRF.');
