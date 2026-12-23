@@ -26,3 +26,22 @@ try{
  assert.equal(captured.data.role,undefined);
 }finally{globalThis.fetch=originalFetch}
 console.log('OK: validación de registro y perfil sin privilegios.');
+const authEnv={...env,SUPABASE_URL:'https://example.invalid',SUPABASE_PUBLISHABLE_KEY:'test',GOOGLE_AUTH_ENABLED:'true'};
+const postAuth=(path,body,e=authEnv)=>worker.fetch(new Request(env.APP_ORIGIN+'/api/'+path,{method:'POST',headers:{origin:env.APP_ORIGIN,'content-type':'application/json'},body:JSON.stringify(body)}),e);
+const callback=(cookie,code='test-code')=>worker.fetch(new Request(env.APP_ORIGIN+'/api/auth/callback?code='+code,{headers:cookie?{cookie}:{}}),authEnv);
+try {
+ globalThis.fetch=async (url,opts)=>Response.json({id:'fake'});
+ let r=await postAuth('register',registration);
+ assert.equal((await r.json()).authenticated,false);
+ let verifier=r.headers.get('set-cookie').match(/sijak_pkce=([^;]+)/)[1];
+ assert.match(verifier,/^[A-Za-z0-9_-]{43}$/);
+ assert.match(r.headers.get('set-cookie'),/HttpOnly; Secure; SameSite=Lax/);
+ let r2=await callback(null);assert.equal(r2.status,303);assert.match(r2.headers.get('location'),/auth=error/);
+ globalThis.fetch=async (url,opts)=>{assert.match(url,/grant_type=pkce/);assert.deepEqual(JSON.parse(opts.body),{auth_code:'test-code',code_verifier:verifier});return Response.json({access_token:'mock-token',expires_in:3600,user:{email_confirmed_at:'2026-12-23'}})};
+ r2=await callback('sijak_pkce='+verifier);assert.equal(r2.status,303);assert.match(r2.headers.get('location'),/auth=success/);assert.match(r2.headers.get('set-cookie'),/sijak_session=mock-token/);
+ const login=await postAuth('auth/google',{});const google=new URL((await login.json()).url);assert.equal(google.searchParams.get('provider'),'google');assert.equal(google.searchParams.get('redirect_to'),env.APP_ORIGIN+'/api/auth/callback');assert.equal(google.searchParams.get('code_challenge_method'),'s256');
+ assert.equal((await postAuth('auth/google',{},env)).status,503);
+ globalThis.fetch=async()=>Response.json({access_token:'confirmed',expires_in:3600,user:{email_confirmed_at:'2026-12-23'}});
+ r=await postAuth('register',registration);assert.equal((await r.json()).authenticated,true);assert.match(r.headers.get('set-cookie'),/sijak_session=confirmed/);
+}finally{globalThis.fetch=originalFetch}
+console.log('OK: registro con sesión, confirmación PKCE, Google y bloqueo sin configuración.');
