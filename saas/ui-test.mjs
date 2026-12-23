@@ -26,3 +26,15 @@ vm.runInContext('authUI()',context);assert.ok(!classes.has('signed-in'));assert.
 const html=fs.readFileSync(new URL('./index.html',import.meta.url),'utf8');
 assert.match(html,/\.workspace-nav\{position:fixed;left:0;right:0;bottom:0/);assert.match(html,/safe-area-inset-bottom/);
 console.log('OK: cinco páginas, formularios agrupados, selector de academia, navegación y sesión aisladas.');
+// The exact QR matrix was independently checked against ReportLab QR v4-L mask 0.
+context.TextEncoder=TextEncoder;
+vm.runInContext('me={email:"test@example.invalid",price:15000,memberships:[{academies:{id:"a",name:"Academia demo"}}]}',context);
+vm.runInContext('tab="Alumnos";refMode="student";refData={codes:[{code:"a".repeat(32),student_id:"s"}],leads:[],history:[]}; selectedCode="a".repeat(32);render()',context);
+assert.match(app.innerHTML,/Campaña de referidos/);assert.match(app.innerHTML,/Código QR de invitación/);
+assert.match(app.innerHTML,/student_ref=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/);
+assert.match(app.innerHTML,/Los importes, descuentos y cobros reales no se modifican/);
+assert.equal((app.innerHTML.match(/data-action="tab"/g)||[]).length,5);
+vm.runInContext('tab="Más";refMode="academy";refData={codes:[{code:"b".repeat(32)}],history:[]};selectedCode="b".repeat(32);render()',context);
+assert.match(app.innerHTML,/50% de su primera cuota/);assert.match(app.innerHTML,/\?ref=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/);
+assert.equal((app.innerHTML.match(/data-action="tab"/g)||[]).length,5);
+console.log('OK: referidos dentro de Alumnos y Más, QR/enlaces y aviso de descuentos desactivados.');

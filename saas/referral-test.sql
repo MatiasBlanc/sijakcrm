@@ -1,0 +1,46 @@
+-- Run in one transaction and roll back; no live charges or persisted test records.
+begin;
+do $$
+declare u1 uuid:=gen_random_uuid(); u2 uuid:=gen_random_uuid(); a1 uuid; a2 uuid; s1 uuid; s2 uuid; sub uuid; plan uuid; code1 text; code2 text; x jsonb; rid uuid; p1 text:=gen_random_uuid()::text; p2 text:=gen_random_uuid()::text; t timestamptz:=now();
+begin
+ insert into auth.users(id,email) values(u1,u1||'@example.invalid'),(u2,u2||'@example.invalid');
+ a1:=public.crm_create_academy(u1,'Test A','Chile','La Serena',array['Judo'],'1–20',null);
+ x:=public.crm_referrals('overview',u1,jsonb_build_object('academy_id',a1,'scope','academy'));
+ code1:=x->'codes'->0->>'code';
+ x:=public.crm_referrals('academy_create',u1,jsonb_build_object('code',code1));
+ if not (x?'error') then raise exception 'self academy accepted'; end if;
+ x:=public.crm_referrals('academy_create',u2,jsonb_build_object('code',code1,'name','Test B','country','Chile','city','La Serena','disciplines',jsonb_build_array('Judo'),'student_range','1–20'));
+ a2:=(x->>'id')::uuid;
+ if a2 is null then raise exception 'academy not attributed %',x; end if;
+ x:=public.crm_referrals('overview',u2,jsonb_build_object('academy_id',a1,'scope','academy'));
+ if not (x?'error') then raise exception 'cross tenant'; end if;
+ x:=public.crm_referrals('campaign',u1,jsonb_build_object('academy_id',a1,'name','Test campaign','enabled',true,'reward_type','percent','reward_value',20,'beneficiary','both','required_payments',2));
+ insert into public.crm_students(academy_id,name,email,phone) values(a1,'Referrer','a@example.invalid','123456789') returning id into s1;
+ x:=public.crm_referrals('code',u1,jsonb_build_object('academy_id',a1,'student_id',s1)); code2:=x->>'code';
+ x:=public.crm_referrals('student_create',u1,jsonb_build_object('academy_id',a1,'name','Self','email','A@example.invalid','code',code2));
+ if not (x?'error') then raise exception 'self student accepted'; end if;
+ x:=public.crm_referrals('lead',null,jsonb_build_object('code',code2,'name','New student','email','b@example.invalid','consent',true));
+ if x->>'ok'<>'true' then raise exception 'lead not stored'; end if;
+ x:=public.crm_referrals('overview',u1,jsonb_build_object('academy_id',a1,'scope','student'));
+ x:=public.crm_referrals('accept',u1,jsonb_build_object('academy_id',a1,'lead_id',x->'leads'->0->>'id'));
+ s2:=(x->>'id')::uuid;
+ if s2 is null then raise exception 'not enrolled %',x; end if;
+ select id into rid from public.crm_referrals where referred_student=s2;
+ if (select count(*) from public.crm_referral_rewards where referral_id=rid)<>2 then raise exception 'missing rewards'; end if;
+ if public.crm_referral_progress(rid)->>'payments'<>'0' then raise exception 'false payment'; end if;
+ update public.crm_referrals set created_at=t-interval '40 days' where id=rid;
+ insert into public.crm_plans(academy_id,name,price) values(a1,'Test Plan',10000) returning id into plan;
+ insert into public.crm_subscriptions(academy_id,kind,student_id,plan_id,payer_email,amount,merchant_id) values(a1,'student',s2,plan,'b@example.invalid',10000,'test') returning id into sub;
+ perform public.crm_record_payment(sub,p1,10000,'approved',t-interval '35 days',t-interval '35 days',false);
+ if public.crm_referral_progress(rid)->>'payments'<>'0' then raise exception 'test payment qualified'; end if;
+ perform public.crm_record_payment(sub,p1,10000,'approved',t-interval '35 days',t-interval '34 days',true);
+ perform public.crm_record_payment(sub,p1,10000,'approved',t-interval '35 days',t-interval '34 days',true);
+ if public.crm_referral_progress(rid)->>'payments'<>'1' then raise exception 'duplicate payment'; end if;
+ perform public.crm_record_payment(sub,p2,10000,'approved',t-interval '5 days',t-interval '5 days',true);
+ if public.crm_referral_progress(rid)->>'status'<>'eligible_review' then raise exception 'two payments not qualified'; end if;
+ perform public.crm_record_payment(sub,p2,10000,'refunded',t-interval '5 days',t,true);
+ if public.crm_referral_progress(rid)->>'status'<>'pending' then raise exception 'refund not reverted'; end if;
+ if has_function_privilege('authenticated','public.crm_referrals(text,uuid,jsonb)','execute') then raise exception 'public function exposed'; end if;
+end $$;
+rollback;
+select 'referral tests passed' as result;

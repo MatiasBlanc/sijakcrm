@@ -96,3 +96,20 @@ try {
  const result=await createAcademy(body);assert.equal(result.status,201);assert.deepEqual(captured.p_disciplines,['Taekwon-Do ITF','Boxeo']);assert.equal((await result.json()).id,academyId);
 }finally{globalThis.fetch=originalFetch}
 console.log('OK: creación de academia con varias disciplinas y deduplicación.');
+const referralEnv={...env,SUPABASE_URL:'https://fake.invalid',SUPABASE_PUBLISHABLE_KEY:'mock',SUPABASE_PROXY_URL:'https://proxy.invalid',SUPABASE_PROXY_SECRET:'mock'};
+const refReq=(path,body,origin=env.APP_ORIGIN)=>worker.fetch(new Request(env.APP_ORIGIN+'/api/'+path,{method:body?'POST':'GET',headers:{origin,'content-type':'application/json'},body:body?JSON.stringify(body):undefined}),referralEnv);
+assert.equal((await refReq('referrals?academy=123&scope=student')).status,401);
+assert.equal((await refReq('referrals/public?code=bad')).status,400);
+assert.equal((await refReq('referrals/lead',{code:'a'.repeat(32),name:'Test',email:'test@example.invalid',consent:false})).status,400);
+assert.equal((await refReq('referrals/lead',{code:'a'.repeat(32),name:'Test',email:'test@example.invalid',consent:true},'https://evil.invalid')).status,403);
+try{
+ globalThis.fetch=async(url,opts)=>{
+  assert.equal(new URL(url).searchParams.get('resource'),'rpc/crm_referrals');
+  const b=JSON.parse(opts.body);assert.equal(b.p_actor,null);assert.equal(b.p_data.code,'a'.repeat(32));
+  if(b.p_action==='public')return Response.json({academy:'Test Academy'});
+  assert.equal(b.p_action,'lead');assert.equal(b.p_data.consent,true);assert.equal(b.p_data.email,'test@example.invalid');assert.equal(b.p_data.status,undefined);assert.equal(b.p_data.reward_value,undefined);return Response.json({ok:true});
+ };
+ assert.equal((await (await refReq('referrals/public?code='+'a'.repeat(32))).json()).academy,'Test Academy');
+ assert.equal((await refReq('referrals/lead',{code:'a'.repeat(32),name:'Test',email:'TEST@example.invalid',consent:true,status:'approved',reward_value:100})).status,201);
+}finally{globalThis.fetch=originalFetch}
+console.log('OK: endpoints públicos, consentimiento, CSRF, autenticación y descarte de datos de pago/recompensa manipulados.');
