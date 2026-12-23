@@ -44,4 +44,12 @@ try {
  globalThis.fetch=async()=>Response.json({access_token:'confirmed',expires_in:3600,user:{email_confirmed_at:'2026-12-23'}});
  r=await postAuth('register',registration);assert.equal((await r.json()).authenticated,true);assert.match(r.headers.get('set-cookie'),/sijak_session=confirmed/);
 }finally{globalThis.fetch=originalFetch}
-console.log('OK: registro con sesión, confirmación PKCE, Google y bloqueo sin configuración.');
+console.log('OK: registro con sesión, confirmación PKCE, Google y bloqueo sin configuración.');const proxyEnv={...authEnv,SUPABASE_PROXY_URL:'https://example.invalid/functions/v1/sijak-db',SUPABASE_PROXY_SECRET:'mock-secret'};
+try {
+ globalThis.fetch=async(url,opts)=>{assert.equal(new URL(url).searchParams.get('resource'),'academies?select=id&limit=0');assert.equal(opts.headers['x-sijak-proxy-secret'],'mock-secret');assert.equal(opts.headers.apikey,'test');assert.equal(opts.headers.Authorization,undefined);return Response.json([])};
+ let health=await worker.fetch(new Request(env.APP_ORIGIN+'/api/health'),proxyEnv);
+ assert.equal((await health.json()).database,true);
+ globalThis.fetch=async()=>Response.json({}, {status:401});
+ health=await worker.fetch(new Request(env.APP_ORIGIN+'/api/health'),proxyEnv);assert.equal((await health.json()).database,false);
+} finally {globalThis.fetch=originalFetch}
+console.log('OK: conexión server-to-server y verificación real de disponibilidad.');

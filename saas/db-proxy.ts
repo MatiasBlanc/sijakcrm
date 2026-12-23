@@ -1,0 +1,45 @@
+// Deploy on SIJAK's own Supabase project only. Replace the placeholder with the
+// SHA-256 digest of a random 32-byte hex token stored exclusively in Cloudflare.
+const digest = "__PROXY_SECRET_SHA256__";
+const routes: Record<string, string[]> = {
+  academies: ["GET"], academy_members: ["GET"],
+  crm_students: ["GET", "POST"], crm_plans: ["GET", "POST"], crm_classes: ["GET", "POST"],
+  crm_bookings: ["GET"], crm_payments: ["GET"],
+  crm_subscriptions: ["GET", "POST", "PATCH"],
+  crm_mp_connections: ["GET", "POST", "PATCH"],
+  crm_oauth_states: ["GET", "POST", "DELETE"],
+  "rpc/crm_create_academy": ["POST"], "rpc/crm_book": ["POST"], "rpc/crm_record_payment": ["POST"],
+};
+const reply = (status: number) => Response.json({error:"Request rejected"},{status,headers:{"Cache-Control":"no-store"}});
+Deno.serve(async (req: Request) => {
+  try {
+    const token = req.headers.get("x-sijak-proxy-secret") || "";
+    if (!/^[a-f0-9]{64}$/.test(token) || !/^[a-f0-9]{64}$/.test(digest)) return reply(401);
+    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token)));
+    const expected = Uint8Array.from(digest.match(/../g)!,x=>parseInt(x,16));
+    let mismatch=0;
+    for(let i=0;i<32;i++) mismatch |= hash[i]^expected[i];
+    if(mismatch) return reply(401);
+    const resource = new URL(req.url).searchParams.get("resource") || "";
+    if(resource.length>8192 || /[\r\n#]/.test(resource)) return reply(400);
+    const split=resource.indexOf("?");
+    const name=split===-1?resource:resource.slice(0,split);
+    if(!Object.hasOwn(routes,name) || !routes[name].includes(req.method)) return reply(403);
+    const query=split===-1?"":resource.slice(split);
+    if ((req.method==="PATCH" || req.method==="DELETE") && !query) return reply(400);
+    const prefer=req.headers.get("prefer") || "return=representation";
+    if(!["return=representation","resolution=merge-duplicates,return=representation"].includes(prefer)) return reply(400);
+    const key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const base=Deno.env.get("SUPABASE_URL");
+    if(!key||!base) return reply(503);
+    let body: string|undefined;
+    if(req.method==="POST"||req.method==="PATCH") {
+      body=await req.text();
+      if(body.length>32768) return reply(413);
+      JSON.parse(body);
+    }
+    const res=await fetch(base+"/rest/v1/"+name+query,{method:req.method,headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json",Prefer:prefer},body,redirect:"error",signal:AbortSignal.timeout(10000)});
+    if(!res.ok) return reply(res.status);
+    return new Response(res.body,{status:res.status,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+  } catch { return reply(502); }
+});
