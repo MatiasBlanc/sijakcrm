@@ -16,7 +16,7 @@ render()
 assert.equal((app.innerHTML.match(/data-action="tab"/g)||[]).length,5);
 assert.match(app.innerHTML,/Navegación principal/);assert.match(app.innerHTML,/data-tab="Inicio" class="active" aria-current="page"/);
 assert.match(account.innerHTML,/Cambiar academia/);assert.equal(academy.value,'a');assert.ok(classes.has('signed-in'));
-vm.runInContext('tab="Deportistas";render()',context);assert.match(app.innerHTML,/Añadir deportista/);assert.match(app.innerHTML,/data-form="students"/);
+vm.runInContext('tab="Alumnos";render()',context);assert.match(app.innerHTML,/Añadir alumno/);assert.match(app.innerHTML,/data-form="students"/);
 vm.runInContext('tab="Agenda";render()',context);assert.match(app.innerHTML,/data-form="classes"/);assert.match(app.innerHTML,/data-form="book"/);
 vm.runInContext('tab="Finanzas";financeTab="Planes";render()',context);assert.match(app.innerHTML,/data-form="plans"/);assert.doesNotMatch(app.innerHTML,/data-tab="Planes"/);
 vm.runInContext('financeTab="Membresías";render()',context);assert.match(app.innerHTML,/data-form="subscribe-student"/);
