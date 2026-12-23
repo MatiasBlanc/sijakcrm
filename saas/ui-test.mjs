@@ -21,7 +21,13 @@ vm.runInContext('tab="Agenda";render()',context);assert.match(app.innerHTML,/dat
 vm.runInContext('tab="Finanzas";financeTab="Planes";render()',context);assert.match(app.innerHTML,/data-form="plans"/);assert.doesNotMatch(app.innerHTML,/data-tab="Planes"/);
 vm.runInContext('financeTab="Membresías";render()',context);assert.match(app.innerHTML,/data-form="subscribe-student"/);
 vm.runInContext('financeTab="Pagos";render()',context);assert.match(app.innerHTML,/Historial de pagos/);
-vm.runInContext('tab="Más";render()',context);assert.match(app.innerHTML,/Mi academia/);assert.match(app.innerHTML,/Taekwon-Do ITF, Boxeo/);assert.match(app.innerHTML,/Cerrar sesión/);
+vm.runInContext('tab="Más";render()',context);assert.match(app.innerHTML,/Mi academia/);assert.match(app.innerHTML,/Invitar academias/);assert.match(app.innerHTML,/Mercado Pago/);assert.match(app.innerHTML,/Mi cuenta/);assert.doesNotMatch(app.innerHTML,/<(?:input|select|form|table|details)\b/);assert.equal((app.innerHTML.match(/data-action="more-open"/g)||[]).length,5);
+vm.runInContext('morePage="academy";render()',context);assert.match(app.innerHTML,/Taekwon-Do ITF, Boxeo/);assert.match(app.innerHTML,/Volver a Más/);assert.doesNotMatch(app.innerHTML,/data-action="logout"/);
+vm.runInContext('morePage="account";render()',context);assert.match(app.innerHTML,/Cerrar sesión/);assert.match(app.innerHTML,/test@example.invalid/);
+vm.runInContext('morePage="membership";render()',context);assert.match(app.innerHTML,/Historial de pagos/);assert.doesNotMatch(app.innerHTML,/Mi cuenta/);
+vm.runInContext('morePage="mp";render()',context);assert.match(app.innerHTML,/data-action="connect"/);
+vm.runInContext('morePage="whatsapp";render()',context);assert.match(app.innerHTML,/Pendiente de activación/);assert.doesNotMatch(app.innerHTML,/data-action="connect"/);
+vm.runInContext('morePage=null;render()',context);assert.match(app.innerHTML,/aria-label="Opciones de Más"/);
 vm.runInContext('authUI()',context);assert.ok(!classes.has('signed-in'));assert.doesNotMatch(app.innerHTML,/workspace-nav/);
 const html=fs.readFileSync(new URL('./index.html',import.meta.url),'utf8');
 assert.match(html,/\.workspace-nav\{position:fixed;left:0;right:0;bottom:0/);assert.match(html,/safe-area-inset-bottom/);
@@ -34,7 +40,7 @@ assert.match(app.innerHTML,/Campaña de referidos/);assert.match(app.innerHTML,/
 assert.match(app.innerHTML,/student_ref=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/);
 assert.match(app.innerHTML,/Los importes, descuentos y cobros reales no se modifican/);
 assert.equal((app.innerHTML.match(/data-action="tab"/g)||[]).length,5);
-vm.runInContext('tab="Más";refMode="academy";refData={codes:[{code:"b".repeat(32)}],history:[]};selectedCode="b".repeat(32);render()',context);
-assert.match(app.innerHTML,/50% de su primera cuota/);assert.match(app.innerHTML,/\?ref=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/);
+vm.runInContext('tab="Más";morePage="invites";refMode="academy";refData={codes:[{code:"b".repeat(32)}],history:[]};selectedCode="b".repeat(32);render()',context);
+assert.match(app.innerHTML,/50% de su primera cuota/);assert.doesNotMatch(app.innerHTML,/<(?:form|input|select)\b/);assert.match(app.innerHTML,/Volver a Más/);assert.match(app.innerHTML,/\?ref=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/);
 assert.equal((app.innerHTML.match(/data-action="tab"/g)||[]).length,5);
 console.log('OK: referidos dentro de Alumnos y Más, QR/enlaces y aviso de descuentos desactivados.');
