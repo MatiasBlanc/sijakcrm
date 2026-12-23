@@ -3,7 +3,11 @@ begin;
 create table public.academies (
  id uuid primary key default gen_random_uuid(), name text not null check(length(name) between 2 and 120),
  created_at timestamptz not null default now(), paid_until timestamptz,
- created_by uuid not null references auth.users(id)
+ created_by uuid not null references auth.users(id),
+ country text not null check(length(country) between 1 and 80), city text not null check(length(city) between 1 and 100),
+ discipline text not null check(length(discipline) between 1 and 100),
+ student_range text not null check(student_range in ('1–20','21–50','51–100','101–200','Más de 200','Aún sin alumnos')),
+ contact_email text check(length(contact_email)<=254)
 );
 create table public.academy_members (
  academy_id uuid references public.academies on delete cascade, user_id uuid references auth.users(id) on delete cascade,
@@ -75,10 +79,10 @@ do $$ declare t text; begin
  execute format('create policy tenant_read on public.%I for select to authenticated using(academy_id in (select academy_id from public.academy_members where user_id=(select auth.uid())))',t);
  end loop;
 end $$;
-create function public.crm_create_academy(p_user uuid,p_name text) returns uuid language plpgsql security invoker set search_path='' as $$
+create function public.crm_create_academy(p_user uuid,p_name text,p_country text,p_city text,p_discipline text,p_student_range text,p_contact_email text) returns uuid language plpgsql security invoker set search_path='' as $$
 declare aid uuid;
 begin
- insert into public.academies(name,created_by) values(p_name,p_user) returning id into aid;
+ insert into public.academies(name,created_by,country,city,discipline,student_range,contact_email) values(p_name,p_user,p_country,p_city,p_discipline,p_student_range,p_contact_email) returning id into aid;
  insert into public.academy_members values(aid,p_user,'owner');
  return aid;
 end $$;
@@ -108,6 +112,6 @@ begin
   update public.academies set paid_until=(select max(paid_until) from public.crm_subscriptions where academy_id=s.academy_id and kind='platform') where id=s.academy_id;
  end if;
 end $$;
-revoke all on function public.crm_create_academy(uuid,text),public.crm_book(uuid,uuid,uuid),public.crm_record_payment(uuid,text,integer,text,timestamptz,timestamptz) from public,anon,authenticated;
-grant execute on function public.crm_create_academy(uuid,text),public.crm_book(uuid,uuid,uuid),public.crm_record_payment(uuid,text,integer,text,timestamptz,timestamptz) to service_role;
+revoke all on function public.crm_create_academy(uuid,text,text,text,text,text,text),public.crm_book(uuid,uuid,uuid),public.crm_record_payment(uuid,text,integer,text,timestamptz,timestamptz) from public,anon,authenticated;
+grant execute on function public.crm_create_academy(uuid,text,text,text,text,text,text),public.crm_book(uuid,uuid,uuid),public.crm_record_payment(uuid,text,integer,text,timestamptz,timestamptz) to service_role;
 commit;
