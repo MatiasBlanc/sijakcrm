@@ -79,3 +79,20 @@ try {
  assert.equal(called,1);
 }finally{globalThis.fetch=originalFetch}
 console.log('OK: cinco criterios de contraseña exigidos por el backend y mínimo de ocho caracteres.');
+try {
+ const userId='11111111-1111-4111-8111-111111111111',academyId='22222222-2222-4222-8222-222222222222';
+ let captured;
+ globalThis.fetch=async(url,opts)=>{
+  if(url.includes('/auth/v1/user'))return Response.json({id:userId,email:'test@example.com',email_confirmed_at:'2026-12-23'});
+  const resource=new URL(url).searchParams.get('resource');
+  if(resource.startsWith('academies?'))return Response.json([]);
+  assert.equal(resource,'rpc/crm_create_academy');
+  captured=JSON.parse(opts.body); return Response.json(academyId);
+ };
+ const body={name:'Academia Demo',country:'Chile',city:'La Serena',student_range:'1–20',disciplines:['Taekwon-Do ITF','Boxeo','Boxeo']};
+ const createAcademy=b=>worker.fetch(new Request(env.APP_ORIGIN+'/api/academies',{method:'POST',headers:{origin:env.APP_ORIGIN,'content-type':'application/json',cookie:'sijak_session=mock'},body:JSON.stringify(b)}),proxyEnv);
+ assert.equal((await createAcademy({...body,disciplines:[]})).status,400);
+ assert.equal((await createAcademy({...body,disciplines:[' ']})).status,400);
+ const result=await createAcademy(body);assert.equal(result.status,201);assert.deepEqual(captured.p_disciplines,['Taekwon-Do ITF','Boxeo']);assert.equal((await result.json()).id,academyId);
+}finally{globalThis.fetch=originalFetch}
+console.log('OK: creación de academia con varias disciplinas y deduplicación.');
