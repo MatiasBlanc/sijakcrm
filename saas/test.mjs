@@ -13,16 +13,16 @@ r=await worker.fetch(new Request(env.APP_ORIGIN+'/api/me'),env);assert.equal(r.s
 r=await worker.fetch(new Request(env.APP_ORIGIN+'/api/subscribe',{method:'POST',headers:{origin:'https://evil.example','content-type':'application/json'},body:'{}'}),env);assert.equal(r.status,403);
 r=await worker.fetch(request(id,'0'.repeat(64)),{...env,MP_WEBHOOK_SECRET:secret});assert.equal(r.status,401);
 console.log('OK: validación HMAC, rechazo de firma alterada, estado sin configuración, autenticación requerida, CSRF.');
-const registration={email:'test@example.com',password:'a-long-password',first_name:'Prueba',last_name:'Demo',phone:'',occupation:'Instructor/a'};
+const registration={email:'test@example.com',password:'Prueba1!',full_name:'Prueba Demo',phone:'',occupation:'Instructor/a'};
 const signup=(body)=>worker.fetch(new Request(env.APP_ORIGIN+'/api/register',{method:'POST',headers:{origin:env.APP_ORIGIN,'content-type':'application/json'},body:JSON.stringify(body)}),{...env,SUPABASE_URL:'https://example.invalid',SUPABASE_PUBLISHABLE_KEY:'test'});
 const originalFetch=globalThis.fetch;
 try{
  let captured;
  globalThis.fetch=async (url,opts)=>{captured=JSON.parse(opts.body);return Response.json({id:'fake'});};
- assert.equal((await signup({...registration,first_name:''})).status,400);
+ assert.equal((await signup({...registration,full_name:''})).status,400);
  assert.equal((await signup({...registration,occupation:'owner'})).status,400);
  assert.equal((await signup(registration)).status,200);
- assert.deepEqual(captured.data,{first_name:'Prueba',last_name:'Demo',phone:null,occupation:'Instructor/a'});
+ assert.deepEqual(captured.data,{full_name:'Prueba Demo',phone:null,occupation:'Instructor/a'});
  assert.equal(captured.data.role,undefined);
 }finally{globalThis.fetch=originalFetch}
 console.log('OK: validación de registro y perfil sin privilegios.');
@@ -67,3 +67,15 @@ try{
  const r=await postAuth('register',registration);assert.equal(r.status,503);assert.match((await r.json()).error,/envío de correos/);
 }finally{globalThis.fetch=originalFetch}
 console.log('OK: errores de autenticación comprensibles y sin detalles sensibles.');
+
+try {
+ let called=0;
+ globalThis.fetch=async()=>{called++;return Response.json({id:'fake'})};
+ for(const password of ['Ab1!','password1!','PASSWORD1!','Password!','Password1','Password1 ']){
+  assert.equal((await signup({...registration,password})).status,400);
+ }
+ assert.equal(called,0);
+ assert.equal((await signup({...registration,password:'Prueba1!'})).status,200);
+ assert.equal(called,1);
+}finally{globalThis.fetch=originalFetch}
+console.log('OK: cinco criterios de contraseña exigidos por el backend y mínimo de ocho caracteres.');
