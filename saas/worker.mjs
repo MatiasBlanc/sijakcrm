@@ -9,7 +9,27 @@ const enc=new TextEncoder(),dec=new TextDecoder(),b64=b=>btoa(String.fromCharCod
 const required=(e,n)=>{if(!e[n])fail(503,"Integración sin configurar: "+n);return e[n]};
 async function seal(e,v){const k=await crypto.subtle.importKey("raw",unb64(required(e,"TOKEN_ENCRYPTION_KEY")),"AES-GCM",false,["encrypt"]);const iv=crypto.getRandomValues(new Uint8Array(12));return b64(iv)+"."+b64(await crypto.subtle.encrypt({name:"AES-GCM",iv},k,enc.encode(JSON.stringify(v))))}
 async function unseal(e,v){const [iv,c]=v.split(".");const k=await crypto.subtle.importKey("raw",unb64(required(e,"TOKEN_ENCRYPTION_KEY")),"AES-GCM",false,["decrypt"]);return JSON.parse(dec.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(iv)},k,unb64(c))))}
-async function call(url,opts){let r;try{r=await fetch(url,{...opts,signal:AbortSignal.timeout(15000)})}catch{fail(502,"Proveedor temporalmente no disponible")};let v=await r.json().catch(()=>null);if(!r.ok)fail(r.status===409?409:r.status===401?401:502,"El proveedor rechazó la solicitud");return v}
+async function call(url,opts,authPath=null){
+ let r;try{r=await fetch(url,{...opts,signal:AbortSignal.timeout(15000)})}catch{fail(502,"Servicio temporalmente no disponible. Intenta nuevamente.")};
+ let v=await r.json().catch(()=>null);
+ if(!r.ok){
+  if(authPath){
+   const code=v?.error_code||v?.code;
+   if(code==="invalid_credentials")fail(401,"Correo o contraseña incorrectos. Si aún no tienes cuenta, selecciona Crear cuenta.");
+   if(code==="email_not_confirmed")fail(403,"Confirma tu correo antes de iniciar sesión. Revisa también el correo no deseado.");
+   if(code==="email_address_not_authorized"||code==="email_address_not_allowed")fail(503,"El envío de correos de registro aún no está habilitado para esta dirección. Contacta a soporte.");
+   if(code==="over_email_send_rate_limit"||code==="over_request_rate_limit"||r.status===429)fail(429,"Demasiados intentos. Espera unos minutos antes de volver a intentarlo.");
+   if(code==="weak_password")fail(400,"La contraseña no cumple los requisitos de seguridad. Elige una más larga y única.");
+   if(code==="signup_disabled")fail(503,"El registro está temporalmente deshabilitado.");
+   if(authPath==="user"&&(r.status===401||r.status===403))fail(401,"Tu sesión expiró. Inicia sesión nuevamente.");
+   if(r.status>=500)fail(502,"La autenticación no está disponible temporalmente.");
+   if(authPath.startsWith("token?grant_type=password")&&r.status===400)fail(401,"No fue posible iniciar sesión. Revisa tu correo y contraseña.");
+   fail(400,"No fue posible completar la autenticación. Revisa los datos e intenta nuevamente.");
+  }
+  fail(r.status===409?409:r.status===401?401:502,"El proveedor rechazó la solicitud");
+ }
+ return v
+}
 const sb=(e,path,method="GET",body,extra={})=>{
  const headers={"Content-Type":"application/json",Prefer:"return=representation",...extra},payload=body===undefined?undefined:JSON.stringify(body);
  if(e.SUPABASE_PROXY_URL&&e.SUPABASE_PROXY_SECRET){const url=new URL(e.SUPABASE_PROXY_URL);url.searchParams.set("resource",path);return call(url.href,{method,headers:{...headers,apikey:required(e,"SUPABASE_PUBLISHABLE_KEY"),"x-sijak-proxy-secret":e.SUPABASE_PROXY_SECRET},body:payload})}
@@ -20,7 +40,7 @@ const dbGet=(e,table,params)=>sb(e,filter(table,params));
 const one=async(...args)=>(await dbGet(...args))?.[0];
 const eq=x=>"eq."+x;
 const update=(e,table,params,body)=>sb(e,filter(table,params),"PATCH",body);
-const auth=(e,path,method,body,token)=>call(required(e,"SUPABASE_URL")+"/auth/v1/"+path,{method,headers:{apikey:required(e,"SUPABASE_PUBLISHABLE_KEY"),"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})},body:body===undefined?undefined:JSON.stringify(body)});
+const auth=(e,path,method,body,token)=>call(required(e,"SUPABASE_URL")+"/auth/v1/"+path,{method,headers:{apikey:required(e,"SUPABASE_PUBLISHABLE_KEY"),"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})},body:body===undefined?undefined:JSON.stringify(body)},path);
 const mp=(token,path,method="GET",body,key)=>call("https://api.mercadopago.com"+path,{method,headers:{Authorization:"Bearer "+token,"Content-Type":"application/json",...(key?{"X-Idempotency-Key":key}:{})},body:body===undefined?undefined:JSON.stringify(body)});
 const base=e=>required(e,"APP_ORIGIN").replace(/\/$/,"");
 const oauth=(e,body)=>call("https://api.mercadopago.com/oauth/token",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({client_id:required(e,"MP_CLIENT_ID"),client_secret:required(e,"MP_CLIENT_SECRET"),...body})});

@@ -53,3 +53,17 @@ try {
  health=await worker.fetch(new Request(env.APP_ORIGIN+'/api/health'),proxyEnv);assert.equal((await health.json()).database,false);
 } finally {globalThis.fetch=originalFetch}
 console.log('OK: conexión server-to-server y verificación real de disponibilidad.');
+try{
+ for(const [error_code,status,expected,pattern] of [
+  ['invalid_credentials',400,401,/Correo o contraseña incorrectos/],
+  ['email_not_confirmed',400,403,/Confirma tu correo/],
+  ['over_request_rate_limit',429,429,/Demasiados intentos/]
+ ]) {
+  globalThis.fetch=async()=>Response.json({error_code,msg:"PRIVATE_DETAIL"},{status});
+  const r=await postAuth('login',{email:'test@example.com',password:'incorrect-test-password'});
+  assert.equal(r.status,expected);const result=await r.json();assert.match(result.error,pattern);assert.doesNotMatch(result.error,/PRIVATE_DETAIL/);
+ }
+ globalThis.fetch=async()=>Response.json({error_code:'email_address_not_authorized'},{status:403});
+ const r=await postAuth('register',registration);assert.equal(r.status,503);assert.match((await r.json()).error,/envío de correos/);
+}finally{globalThis.fetch=originalFetch}
+console.log('OK: errores de autenticación comprensibles y sin detalles sensibles.');
