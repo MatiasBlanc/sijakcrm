@@ -9,7 +9,7 @@ const context=vm.createContext({document,Intl,Date,URL,console});
 const source=fs.readFileSync(new URL('./app.mjs',import.meta.url),'utf8').replace(/start\(\);\s*$/,'');
 vm.runInContext(source,context);
 vm.runInContext(`
-me={email:'test@example.invalid',price:15000,memberships:[{academies:{id:'a',name:'Academia demo'}},{academies:{id:'b',name:'Academia B'}}]};
+me={email:'test@example.invalid',price:15000,memberships:[{role:'owner',academies:{id:'a',name:'Academia demo'}},{role:'owner',academies:{id:'b',name:'Academia B'}}]};
 dash={academy:{id:'a',name:'Academia demo',paid_until:'2099-01-01',disciplines:['Taekwon-Do ITF','Boxeo']},crm_students:[],crm_plans:[],crm_classes:[],crm_bookings:[],crm_subscriptions:[],crm_payments:[],connected:false};
 render()
 `,context);
@@ -34,7 +34,7 @@ assert.match(html,/\.workspace-nav\{position:fixed;left:0;right:0;bottom:0/);ass
 console.log('OK: cinco páginas, formularios independientes, selector de academia, navegación y sesión aisladas.');
 // The exact QR matrix was independently checked against ReportLab QR v4-L mask 0.
 context.TextEncoder=TextEncoder;
-vm.runInContext('me={email:"test@example.invalid",price:15000,memberships:[{academies:{id:"a",name:"Academia demo"}}]}',context);
+vm.runInContext('me={email:"test@example.invalid",price:15000,memberships:[{role:"owner",academies:{id:"a",name:"Academia demo"}}]}',context);
 vm.runInContext('tab="Más";morePage="invites";refMode="student";refData={codes:[{code:"a".repeat(32),student_id:"s"}],leads:[],history:[]}; selectedCode="a".repeat(32);render()',context);
 assert.match(app.innerHTML,/Configurar campaña/);assert.doesNotMatch(app.innerHTML,/<form/);assert.match(app.innerHTML,/Código QR de invitación/);
 assert.match(app.innerHTML,/student_ref=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/);
@@ -66,3 +66,23 @@ assert.doesNotMatch(app.innerHTML,/data-action="subscribe-platform"|<table|Activ
 vm.runInContext('billingEnabled=true;render()',context);
 assert.match(app.innerHTML,/data-action="subscribe-platform"/);
 console.log('OK: interfaz mínima, controles según datos y permisos, contratación solo disponible si configurada.');
+vm.runInContext('morePage=null;tab="Más";me.profile={full_name:"Matías Demo",occupation:"Instructor/a",phone:"123"};render()',context);
+assert.match(app.innerHTML,/class="academy-card"/);assert.match(app.innerHTML,/Editar mi academia/);
+assert.doesNotMatch(app.innerHTML,/<form/);
+vm.runInContext('morePage="academy";render()',context);
+assert.match(app.innerHTML,/data-form="academies\/edit"/);
+assert.match(app.innerHTML,/value="Academia demo"/);
+assert.match(app.innerHTML,/value="Boxeo" checked/);
+assert.match(app.innerHTML,/Guardar cambios/);
+vm.runInContext('morePage="account";render()',context);assert.match(app.innerHTML,/Matías Demo/);
+for(const [key,route] of [['edit-profile','profile'],['edit-email','email'],['edit-password','password']]){
+ vm.runInContext('uiDetail={key:'+JSON.stringify(key)+'};render()',context);
+ assert.ok(app.innerHTML.includes('data-form="account/'+route+'"'));
+}
+vm.runInContext('uiDetail=null;morePage="academy";me.memberships[0].role="member";render()',context);assert.doesNotMatch(app.innerHTML,/<form/);
+vm.runInContext('me.memberships[0].role="owner";dash.academy.paid_until="2099-01-01";dash.crm_students=[{id:"s",name:"Alumno demo",email:"alumno@example.invalid"}];dash.crm_plans=[{id:"p",name:"Plan demo",price:10000,active:true}];dash.crm_classes=[{id:"c",name:"Clase demo",starts_at:"2098-01-01T18:30:00Z",capacity:10}];',context);
+for(const [key,id,route] of [['edit-student','s','students/edit'],['edit-plan','p','plans/edit'],['edit-class','c','classes/edit']]){
+ vm.runInContext('uiDetail={key:'+JSON.stringify(key)+',id:'+JSON.stringify(id)+'};render()',context);
+ assert.ok(app.innerHTML.includes('data-form="'+route+'"'));
+}
+console.log('OK: academia y perfil editables sin membresía, campos precargados, permisos y edición de alumnos, planes y clases.');

@@ -113,3 +113,34 @@ try{
  assert.equal((await refReq('referrals/lead',{code:'a'.repeat(32),name:'Test',email:'TEST@example.invalid',consent:true,status:'approved',reward_value:100})).status,201);
 }finally{globalThis.fetch=originalFetch}
 console.log('OK: endpoints públicos, consentimiento, CSRF, autenticación y descarte de datos de pago/recompensa manipulados.');
+const uid='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',aid='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',rid2='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+const accountUser={id:uid,email:'person@example.invalid',email_confirmed_at:'2026-01-01',user_metadata:{full_name:'Existing'},identities:[{provider:'email'}]};
+const editEnv={...proxyEnv};
+let membershipRole='owner',membershipPaid=false,patches=[];
+const editRequest=(route,body)=>worker.fetch(new Request(editEnv.APP_ORIGIN+'/api/'+route,{method:'POST',headers:{origin:editEnv.APP_ORIGIN,'content-type':'application/json',cookie:'sijak_session=test-token'},body:JSON.stringify(body)}),editEnv);
+try{
+ globalThis.fetch=async(url,opts)=>{
+  const u=new URL(url),res=u.searchParams.get('resource');
+  if(u.pathname==='/auth/v1/user'&&opts.method==='GET')return Response.json(accountUser);
+  if(u.pathname==='/auth/v1/token')return Response.json({access_token:'verified',user:accountUser});
+  if(u.pathname==='/auth/v1/user'&&opts.method==='PUT'){patches.push({url,body:JSON.parse(opts.body),auth:opts.headers.Authorization});return Response.json(accountUser)}
+  if(res?.startsWith('academy_members?'))return Response.json([{role:membershipRole}]);
+  if(res?.startsWith('academies?')&&opts.method==='GET')return Response.json([{id:aid,paid_until:membershipPaid?'2099-01-01':'2000-01-01'}]);
+  if(opts.method==='PATCH'||res==='rpc/crm_edit_class'){patches.push({resource:res,body:JSON.parse(opts.body)});return Response.json(opts.method==='PATCH'?[{id:rid2}]:{ok:true})}
+  throw Error('Unexpected request '+url);
+ };
+ const data={academy_id:aid,name:'Academia nueva',country:'Chile',city:'Coquimbo',disciplines:['Boxeo','Karate'],student_range:'1–20',contact_email:'contacto@example.invalid',paid_until:'2099-01-01',role:'owner'};
+ assert.equal((await editRequest('academies/edit',data)).status,200);
+ assert.deepEqual(patches.at(-1).body,{name:'Academia nueva',country:'Chile',city:'Coquimbo',discipline:'Boxeo',disciplines:['Boxeo','Karate'],student_range:'1–20',contact_email:'contacto@example.invalid'});
+ membershipRole='member';assert.equal((await editRequest('academies/edit',data)).status,403);membershipRole='owner';
+ assert.equal((await editRequest('account/profile',{full_name:'New Name',phone:'123',occupation:'Instructor/a',role:'owner'})).status,200);assert.deepEqual(patches.at(-1).body,{data:{full_name:'New Name',phone:'123',occupation:'Instructor/a'}});
+ assert.equal((await editRequest('account/email',{email:'new@example.invalid',current_password:'test-password'})).status,200);assert.equal(patches.at(-1).auth,'Bearer verified');
+ assert.equal((await editRequest('account/password',{current_password:'test-password',password:'NewPass1!',confirm_password:'different'})).status,400);
+ let changed=await editRequest('account/password',{current_password:'test-password',password:'NewPass1!',confirm_password:'NewPass1!'});assert.equal(changed.status,200);assert.match(changed.headers.get('set-cookie'),/Max-Age=0/);
+ assert.equal((await editRequest('students/edit',{academy_id:aid,id:rid2,name:'Alumno nuevo',email:'test@example.invalid'})).status,402);
+ membershipPaid=true;
+ assert.equal((await editRequest('students/edit',{academy_id:aid,id:rid2,name:'Alumno nuevo',email:'test@example.invalid'})).status,200);assert.match(patches.at(-1).resource,/academy_id=eq\.aaaaaaaa/);
+ assert.equal((await editRequest('plans/edit',{academy_id:aid,id:rid2,name:'Plan nuevo',price:12000,active:false})).status,200);
+ assert.equal((await editRequest('classes/edit',{academy_id:aid,id:rid2,name:'Clase nueva',starts_at:'2098-01-01T18:00:00Z',capacity:10})).status,200);assert.equal(patches.at(-1).resource,'rpc/crm_edit_class');
+}finally{globalThis.fetch=originalFetch}
+console.log('OK: perfil, academia por rol, reautenticación, campos permitidos, edición operacional con membresía y filtro tenant.');
