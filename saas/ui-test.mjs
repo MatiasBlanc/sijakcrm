@@ -98,7 +98,7 @@ vm.runInContext('morePage="academy";render()',context);
 assert.match(app.innerHTML,/data-logo-action="remove"/);assert.match(app.innerHTML,/name="logo_data" value="data:image\/png;base64,/);
 console.log("OK: logo opcional en alta y edición, reemplazo/quitar, tarjeta compacta.");
 vm.runInContext('authMode="login";authView="login";authUI()',context);
-assert.match(app.innerHTML,/<h1>Inicia sesión<\/h1>/);assert.match(app.innerHTML,/Entra con tu correo y contraseña/);assert.match(app.innerHTML,/autocomplete="current-password"/);assert.match(app.innerHTML,/¿Olvidaste tu contraseña\?/);assert.doesNotMatch(app.innerHTML,/CRM|Ver el prototipo original/);
+assert.match(app.innerHTML,/<h1>Inicia sesión<\/h1>/);assert.doesNotMatch(app.innerHTML,/Entra con tu correo y contraseña/);assert.match(app.innerHTML,/autocomplete="current-password"/);assert.match(app.innerHTML,/¿Olvidaste tu contraseña\?/);assert.doesNotMatch(app.innerHTML,/CRM|Ver el prototipo original/);const resetLinkCss=vm.runInContext('authStyle.textContent',context);assert.match(resetLinkCss,/auth-reset-link[^}]*background:transparent!important/);assert.match(resetLinkCss,/auth-reset-link[^}]*text-decoration:underline/);
 vm.runInContext('authMode="register";authView="register";registerName="Ana Demo";registerEmail="ana@example.cl";authUI()',context);
 assert.match(app.innerHTML,/<h1>Crea tu cuenta<\/h1>/);assert.equal((app.innerHTML.match(/<input\b/g)||[]).length,3);assert.match(app.innerHTML,/autocomplete="name"/);assert.match(app.innerHTML,/autocomplete="new-password"/);assert.doesNotMatch(app.innerHTML,/confirm_password|occupation|Teléfono/);
 vm.runInContext('confirmationUI("ana@example.cl")',context);
