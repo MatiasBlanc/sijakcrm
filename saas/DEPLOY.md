@@ -28,3 +28,6 @@ No se inicia ningún cobro por instalar la app. Precios y cupos salen de la BD, 
 - UI piloto: registro/login, alta del club, dashboard, alumnos, planes, clases, reservas, membresías, finanzas, conexión OAuth y cancelación. Roles en BD; invitaciones, pagos manuales, recuperación de cuenta, facturación, portal alumno, auditoría, tareas programadas y WhatsApp real aún pendientes. FECHITAT Digital v2.
 - No almacenar datos de menores o de salud hasta revisión de seguridad y privacidad específica. No producción hasta validar aislamiento, reglas de negocio, sandbox de pagos y operaciones.
 - Verificaciones locales: node saas/test.mjs; node --check saas/worker.mjs; node saas/build.mjs. Las pruebas de proveedores y RLS necesitan el proyecto real.
+
+## Identidad de academia y arranque rápido
+Aplicar `academy-logo-bootstrap.sql` después de `referrals.sql`. Antes de publicar el frontend, desplegar la versión actualizada de `db-proxy.ts` conservando el digest del secreto existente. El logo es opcional y optimizado en el navegador (hasta 320 px, máximo 24 KiB de data URL). La consulta inicial `crm_dashboard_bootstrap` solo es ejecutable por service_role; el Worker proporciona el usuario autenticado y la consulta comprueba sus membresías. `/api/health` sigue disponible para diagnóstico, no bloquea la carga inicial.
