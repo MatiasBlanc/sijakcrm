@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import worker,{validSignature,trialUntil,hasAccess,billingReady} from './worker.mjs';
+import worker,{validSignature,trialUntil,hasAccess,billingReady,merchantReady} from './worker.mjs';
 const secret='test-secret',id='123456',rid='request-1',ts=String(Date.now());
 const enc=new TextEncoder(),key=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
 const sig=Buffer.from(await crypto.subtle.sign('HMAC',key,enc.encode('id:'+id+';request-id:'+rid+';ts:'+ts+';'))).toString('hex');
@@ -193,3 +193,11 @@ try{
  providerStatus='rejected';assert.equal((await worker.fetch(signedBody('subscription_authorized_payment'),liveMock)).status,200);assert.equal(recorded.at(-1).p_status,'rejected');
 }finally{globalThis.fetch=originalFetch}
 console.log('OK: checkout mensual CLP, webhook firmado y pago aprobado/rechazado con proveedor simulado.');
+const merchantMock={MP_LIVE_MODE:"true",MP_CLIENT_ID:"test-client",MP_CLIENT_SECRET:"test-secret",TOKEN_ENCRYPTION_KEY:"test-key",MP_PLATFORM_SELLER_ID:"test-seller",MP_WEBHOOK_SECRET:"test-webhook"};
+assert.equal(merchantReady(merchantMock),true);
+assert.equal(billingReady(merchantMock),false);
+assert.equal(merchantReady({...merchantMock,MP_LIVE_MODE:"false"}),false);
+for(const key of ["MP_CLIENT_ID","MP_CLIENT_SECRET","TOKEN_ENCRYPTION_KEY","MP_PLATFORM_SELLER_ID","MP_WEBHOOK_SECRET"])assert.equal(merchantReady({...merchantMock,[key]:undefined}),false);
+const merchantHealth=await worker.fetch(new Request(env.APP_ORIGIN+"/api/health"),{...env,...merchantMock});
+const merchantFlags=await merchantHealth.json();assert.equal(merchantFlags.merchantBilling,true);assert.equal(merchantFlags.billing,false);
+console.log("OK: estados independientes de facturación SIJAK y cobros de academias.");
