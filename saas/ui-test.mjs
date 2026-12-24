@@ -5,7 +5,7 @@ const app={innerHTML:"",addEventListener(){},querySelectorAll(){return[]},queryS
 const account={innerHTML:""},status={textContent:""},academy={value:""};
 const classes=new Set();
 const document={createElement(){return{}},head:{append(){}},querySelector(s){return {'#app':app,'#status':status,'#account':account,'#academy':academy}[s]},addEventListener(){},body:{classList:{add(s){classes.add(s)},remove(s){classes.delete(s)}}}};
-const context=vm.createContext({document,Intl,Date,URL,console});
+const context=vm.createContext({document,Intl,Date,URL,console,clearInterval,setInterval});
 const source=fs.readFileSync(new URL('./app.mjs',import.meta.url),'utf8').replace(/start\(\);\s*$/,'');
 vm.runInContext(source,context);
 vm.runInContext(`
@@ -97,3 +97,17 @@ assert.doesNotMatch(app.innerHTML,/Taekwon-Do ITF, Boxeo/);
 vm.runInContext('morePage="academy";render()',context);
 assert.match(app.innerHTML,/data-logo-action="remove"/);assert.match(app.innerHTML,/name="logo_data" value="data:image\/png;base64,/);
 console.log("OK: logo opcional en alta y edición, reemplazo/quitar, tarjeta compacta.");
+vm.runInContext('authMode="login";authView="login";authUI()',context);
+assert.match(app.innerHTML,/<h1>Inicia sesión<\/h1>/);assert.match(app.innerHTML,/Entra con tu correo y contraseña/);assert.match(app.innerHTML,/autocomplete="current-password"/);assert.match(app.innerHTML,/¿Olvidaste tu contraseña\?/);assert.doesNotMatch(app.innerHTML,/CRM|Ver el prototipo original/);
+vm.runInContext('authMode="register";authView="register";registerName="Ana Demo";registerEmail="ana@example.cl";authUI()',context);
+assert.match(app.innerHTML,/<h1>Crea tu cuenta<\/h1>/);assert.equal((app.innerHTML.match(/<input\b/g)||[]).length,3);assert.match(app.innerHTML,/autocomplete="name"/);assert.match(app.innerHTML,/autocomplete="new-password"/);assert.doesNotMatch(app.innerHTML,/confirm_password|occupation|Teléfono/);
+vm.runInContext('confirmationUI("ana@example.cl")',context);
+assert.match(app.innerHTML,/a\*\*\*@example\.cl/);assert.equal((app.innerHTML.match(/name="token"/g)||[]).length,1);assert.equal((app.innerHTML.match(/class="auth-code-cells"/g)||[]).length,1);assert.match(app.innerHTML,/one-time-code/);
+vm.runInContext('roleUI()',context);assert.match(app.innerHTML,/Dueño\/a o administrador\/a/);assert.match(app.innerHTML,/Instructor\/a/);
+vm.runInContext('ownerOnboardingUI()',context);assert.equal((app.innerHTML.match(/<input\b/g)||[]).length,3);assert.match(app.innerHTML,/Crear mi academia/);
+vm.runInContext('instructorOnboardingUI()',context);assert.match(app.innerHTML,/Unirme a la academia/);assert.match(app.innerHTML,/¿Todavía no tienes código\?/);assert.match(app.innerHTML,/Solicitar acceso con nombre de academia/);assert.match(app.innerHTML,/Doy clases por mi cuenta/);
+vm.runInContext('requestAccessUI()',context);assert.equal((app.innerHTML.match(/<input\b/g)||[]).length,2);assert.match(app.innerHTML,/Solicitar acceso/);
+vm.runInContext('forgotPasswordUI()',context);assert.match(app.innerHTML,/Enviar enlace/);
+vm.runInContext('newPasswordUI()',context);assert.match(app.innerHTML,/Guardar contraseña/);
+const authCss=vm.runInContext('authStyle.textContent',context);assert.match(authCss,/min-height:100svh/);assert.match(authCss,/font-size:16px/);assert.match(authCss,/rgba\(17,24,39/);
+console.log("OK: auth mobile-first, tres pasos de registro, OTP de seis casillas y recuperación.");

@@ -20,9 +20,9 @@ try{
  let captured;
  globalThis.fetch=async (url,opts)=>{captured=JSON.parse(opts.body);return Response.json({id:'fake'});};
  assert.equal((await signup({...registration,full_name:''})).status,400);
- assert.equal((await signup({...registration,occupation:'owner'})).status,400);
+ assert.equal((await signup({...registration,occupation:'owner'})).status,200);
  assert.equal((await signup(registration)).status,200);
- assert.deepEqual(captured.data,{full_name:'Prueba Demo',phone:null,occupation:'Instructor/a'});
+ assert.deepEqual(captured.data,{full_name:'Prueba Demo'});
  assert.equal(captured.data.role,undefined);
 }finally{globalThis.fetch=originalFetch}
 console.log('OK: validación de registro y perfil sin privilegios.');
@@ -33,18 +33,51 @@ try {
  globalThis.fetch=async (url,opts)=>Response.json({id:'fake'});
  let r=await postAuth('register',registration);
  assert.equal((await r.json()).authenticated,false);
- let verifier=r.headers.get('set-cookie').match(/sijak_pkce=([^;]+)/)[1];
- assert.match(verifier,/^[A-Za-z0-9_-]{43}$/);
- assert.match(r.headers.get('set-cookie'),/HttpOnly; Secure; SameSite=Lax/);
+ assert.equal(r.headers.get('set-cookie'),null);
+ globalThis.fetch=async (url,opts)=>{assert.match(url,/\/auth\/v1\/verify$/);assert.deepEqual(JSON.parse(opts.body),{email:'test@example.com',token:'123456',type:'signup'});return Response.json({access_token:'otp-session',expires_in:3600,user:{email_confirmed_at:'2026-12-23'}})};
+ let verified=await postAuth('verify-otp',{email:'test@example.com',token:'123456'});assert.equal(verified.status,200);assert.match(verified.headers.get('set-cookie'),/sijak_session=otp-session/);
+ globalThis.fetch=async (url,opts)=>{assert.match(url,/\/auth\/v1\/resend$/);assert.deepEqual(JSON.parse(opts.body),{type:'signup',email:'test@example.com'});return Response.json({})};
+ assert.equal((await postAuth('resend-otp',{email:'test@example.com'})).status,200);
+ const googleResponse=await postAuth('auth/google',{});const verifier=googleResponse.headers.get('set-cookie').match(/sijak_pkce=([^;]+)/)[1];
  let r2=await callback(null);assert.equal(r2.status,303);assert.match(r2.headers.get('location'),/auth=error/);
  globalThis.fetch=async (url,opts)=>{assert.match(url,/grant_type=pkce/);assert.deepEqual(JSON.parse(opts.body),{auth_code:'test-code',code_verifier:verifier});return Response.json({access_token:'mock-token',expires_in:3600,user:{email_confirmed_at:'2026-12-23'}})};
  r2=await callback('sijak_pkce='+verifier);assert.equal(r2.status,303);assert.match(r2.headers.get('location'),/auth=success/);assert.match(r2.headers.get('set-cookie'),/sijak_session=mock-token/);
- const login=await postAuth('auth/google',{});const google=new URL((await login.json()).url);assert.equal(google.searchParams.get('provider'),'google');assert.equal(google.searchParams.get('redirect_to'),env.APP_ORIGIN+'/api/auth/callback');assert.equal(google.searchParams.get('code_challenge_method'),'s256');
+ const google=new URL((await googleResponse.json()).url);assert.equal(google.searchParams.get('provider'),'google');assert.equal(google.searchParams.get('redirect_to'),env.APP_ORIGIN+'/api/auth/callback');assert.equal(google.searchParams.get('code_challenge_method'),'s256');
  assert.equal((await postAuth('auth/google',{},env)).status,503);
  globalThis.fetch=async()=>Response.json({access_token:'confirmed',expires_in:3600,user:{email_confirmed_at:'2026-12-23'}});
  r=await postAuth('register',registration);assert.equal((await r.json()).authenticated,true);assert.match(r.headers.get('set-cookie'),/sijak_session=confirmed/);
 }finally{globalThis.fetch=originalFetch}
-console.log('OK: registro con sesión, confirmación PKCE, Google y bloqueo sin configuración.');const proxyEnv={...authEnv,SUPABASE_PROXY_URL:'https://example.invalid/functions/v1/sijak-db',SUPABASE_PROXY_SECRET:'mock-secret'};
+console.log('OK: registro OTP, verificación, reenvío, Google y bloqueo sin configuración.');
+try{
+ let challenge;
+ globalThis.fetch=async(url,opts)=>{const u=new URL(url);assert.equal(u.pathname,'/auth/v1/recover');assert.equal(u.searchParams.get('redirect_to'),env.APP_ORIGIN+'/api/auth/callback');const body=JSON.parse(opts.body);assert.equal(body.email,'test@example.com');assert.equal(body.code_challenge_method,'s256');challenge=body.code_challenge;return Response.json({})};
+ const recover=await postAuth('auth/recover',{email:'test@example.com'});assert.equal(recover.status,200);
+ const cookies=recover.headers.getSetCookie?.().join('; ')||recover.headers.get('set-cookie');assert.match(cookies,/sijak_pkce=/);assert.match(cookies,/sijak_auth_flow=recovery/);
+ const verifier=cookies.match(/sijak_pkce=([^;]+)/)[1];assert.match(verifier,/^[A-Za-z0-9_-]{43}$/);assert.equal(typeof challenge,'string');
+ globalThis.fetch=async(url,opts)=>{assert.match(url,/grant_type=pkce/);assert.deepEqual(JSON.parse(opts.body),{auth_code:'test-code',code_verifier:verifier});return Response.json({access_token:'recovery-session',expires_in:3600,user:{email_confirmed_at:'2026-12-23'}})};
+ const result=await callback('sijak_pkce='+verifier+'; sijak_auth_flow=recovery');assert.match(result.headers.get('location'),/auth=recovery/);assert.match(result.headers.get('set-cookie'),/sijak_session=recovery-session/);
+}finally{globalThis.fetch=originalFetch}
+console.log('OK: recuperación de contraseña con PKCE y retorno a nueva contraseña.');
+const proxyEnv={...authEnv,SUPABASE_PROXY_URL:'https://example.invalid/functions/v1/sijak-db',SUPABASE_PROXY_SECRET:'mock-secret'};
+try{
+ const userId='11111111-1111-4111-8111-111111111111',academyId='22222222-2222-4222-8222-222222222222';
+ const withSession=(path,body)=>worker.fetch(new Request(env.APP_ORIGIN+'/api/'+path,{method:'POST',headers:{origin:env.APP_ORIGIN,'content-type':'application/json',cookie:'sijak_session=mock'},body:JSON.stringify(body)}),proxyEnv);
+ let created,joined,requested,passwordChange;
+ globalThis.fetch=async(url,opts)=>{
+  const u=new URL(url),resource=u.searchParams.get('resource');
+  if(u.pathname==='/auth/v1/user'){if(opts.method==='PUT')passwordChange=JSON.parse(opts.body);return Response.json({id:userId,email:'test@example.com',email_confirmed_at:'2026-12-23',user_metadata:{full_name:'Prueba Demo'}})}
+  if(resource?.startsWith('academies?'))return Response.json([]);
+  if(resource==='rpc/crm_create_academy_onboarding'){created=JSON.parse(opts.body);return Response.json(academyId)}
+  if(resource==='rpc/crm_join_academy'){joined=JSON.parse(opts.body);return Response.json(academyId)}
+  if(resource==='rpc/crm_request_academy_access'){requested=JSON.parse(opts.body);return Response.json('33333333-3333-4333-8333-333333333333')}
+  throw Error('unexpected request '+url)
+ };
+ const owner=await withSession('onboarding/academy',{name:'Academia Demo',city:'La Serena',contact_phone:'123'});assert.equal(owner.status,201);const ownerBody=await owner.json();assert.equal(ownerBody.id,academyId);assert.match(ownerBody.invite_code,/^[A-F0-9]{16}$/);assert.equal(created.p_user,userId);assert.equal(created.p_name,'Academia Demo');assert.equal(created.p_city,'La Serena');assert.equal(created.p_phone,'123');assert.match(created.p_invite_hash,/^[a-f0-9]{64}$/);
+ const member=await withSession('onboarding/join',{code:ownerBody.invite_code});assert.equal(member.status,200);assert.equal((await member.json()).id,academyId);assert.equal(joined.p_user,userId);assert.match(joined.p_code_hash,/^[a-f0-9]{64}$/);assert.equal(joined.p_code_hash,created.p_invite_hash);
+ const access=await withSession('onboarding/request',{academy_name:'Academia Demo',phone:''});assert.equal(access.status,201);assert.deepEqual(await access.json(),{status:'pending'});assert.equal(requested.p_full_name,'Prueba Demo');assert.equal(requested.p_email,'test@example.com');assert.equal(requested.p_academy_name,'Academia Demo');
+ const changed=await withSession('auth/password',{password:'Nueva1!abc'});assert.equal(changed.status,200);assert.deepEqual(passwordChange,{password:'Nueva1!abc'});
+}finally{globalThis.fetch=originalFetch}
+console.log('OK: alta transaccional, códigos hash, unión como instructor, solicitud pendiente y cambio de contraseña.');
 try {
  globalThis.fetch=async(url,opts)=>{assert.equal(new URL(url).searchParams.get('resource'),'academies?select=id&limit=0');assert.equal(opts.headers['x-sijak-proxy-secret'],'mock-secret');assert.equal(opts.headers.apikey,'test');assert.equal(opts.headers.Authorization,undefined);return Response.json([])};
  let health=await worker.fetch(new Request(env.APP_ORIGIN+'/api/health'),proxyEnv);
