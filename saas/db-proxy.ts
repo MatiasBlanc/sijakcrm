@@ -2,13 +2,13 @@
 // SHA-256 digest of a random 32-byte hex token stored exclusively in Cloudflare.
 const digest = "__PROXY_SECRET_SHA256__";
 const routes: Record<string, string[]> = {
-  academies: ["GET"], academy_members: ["GET"],
-  crm_students: ["GET", "POST"], crm_plans: ["GET", "POST"], crm_classes: ["GET", "POST"],
+  academies: ["GET", "PATCH"], academy_members: ["GET"],
+  crm_students: ["GET", "POST", "PATCH"], crm_plans: ["GET", "POST", "PATCH"], crm_classes: ["GET", "POST"],
   crm_bookings: ["GET"], crm_payments: ["GET"],
   crm_subscriptions: ["GET", "POST", "PATCH"],
   crm_mp_connections: ["GET", "POST", "PATCH"],
   crm_oauth_states: ["GET", "POST", "DELETE"],
-  "rpc/crm_referrals": ["POST"], "rpc/crm_create_academy": ["POST"], "rpc/crm_book": ["POST"], "rpc/crm_record_payment": ["POST"],
+  "rpc/crm_referrals": ["POST"], "rpc/crm_create_academy": ["POST"], "rpc/crm_book": ["POST"], "rpc/crm_edit_class": ["POST"], "rpc/crm_record_payment": ["POST"],
 };
 const reply = (status: number) => Response.json({error:"Request rejected"},{status,headers:{"Cache-Control":"no-store"}});
 Deno.serve(async (req: Request) => {
@@ -36,7 +36,18 @@ Deno.serve(async (req: Request) => {
     if(req.method==="POST"||req.method==="PATCH") {
       body=await req.text();
       if(body.length>32768) return reply(413);
-      JSON.parse(body);
+      const parsed=JSON.parse(body);
+      const editFields: Record<string,string[]> = {
+        academies:["name","country","city","discipline","disciplines","student_range","contact_email"],
+        crm_students:["name","email","phone"],
+        crm_plans:["name","price","active"],
+      };
+      if(req.method==="PATCH"&&Object.hasOwn(editFields,name)){
+        const params=new URLSearchParams(query);
+        const isId=(v:string|null)=>!!v&&/^eq\.[0-9a-f-]{36}$/i.test(v);
+        if(!isId(params.get("id"))||name!=="academies"&&!isId(params.get("academy_id")))return reply(400);
+        if(!parsed||Array.isArray(parsed)||Object.keys(parsed).some(k=>!editFields[name].includes(k)))return reply(400);
+      }
     }
     const res=await fetch(base+"/rest/v1/"+name+query,{method:req.method,headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json",Prefer:prefer},body,redirect:"error",signal:AbortSignal.timeout(10000)});
     if(!res.ok) return reply(res.status);
