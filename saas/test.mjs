@@ -257,5 +257,10 @@ try{
  assert.equal((await post('membership/test-checkout',testEnv,{...testBody,access_code:'wrong'})).status,403);
  sellerTags=[];assert.equal((await post('membership/test-checkout',testEnv,testBody)).status,409);assert.equal(providerCalls,2);sellerTags=['test_user'];
  const sample=await post('membership/test-checkout',testEnv,testBody);assert.equal(sample.status,200);assert.deepEqual(await sample.json(),{test:true,status:'authorized',cancelled:true});assert.equal(cancelled,true);assert.equal(writes,2);
+ const flexible={...testEnv,MP_TEST_BUYER_EMAIL:undefined};
+ const before=providerCalls;assert.equal((await post('membership/test-checkout',flexible,{...testBody,payer_email:'real@example.com'})).status,403);assert.equal(providerCalls,before);
+ const preflight=await worker.fetch(new Request(env.APP_ORIGIN+'/api/membership/test-checkout'),flexible);assert.equal(preflight.status,200);const publicSettings=await preflight.json();assert.equal(publicSettings.test,true);assert.equal(publicSettings.price,29990);assert.equal(publicSettings.access_token,undefined);
+ sellerTags=[];assert.equal((await worker.fetch(new Request(env.APP_ORIGIN+'/api/membership/test-checkout'),flexible)).status,409);sellerTags=['test_user'];
+ assert.equal((await post('membership/test-checkout',flexible,testBody)).status,200);assert.equal(writes,2);
 }finally{globalThis.fetch=originalFetch}
 console.log('OK: checkout embebido, consentimiento, precio de servidor, acceso por rol, duplicados, aislamiento de prueba y cancelación simulada.');
