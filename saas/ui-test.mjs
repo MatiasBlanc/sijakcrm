@@ -52,20 +52,26 @@ console.log('OK: aviso único de membresía y operaciones bloqueadas sin suscrip
 
 vm.runInContext('uiDetail=null;morePage=null;tab="Inicio";render()',context);
 assert.doesNotMatch(app.innerHTML,/Primeros pasos|Acciones pendientes|Próximas clases|ui-onboarding/);
-for(const [tabName,empty] of [['Alumnos','Sin alumnos'],['Agenda','Sin clases'],['Finanzas','Sin cuotas']]){
+for(const [tabName,empty] of [['Alumnos','Sin alumnos'],['Finanzas','Sin cuotas']]){
  vm.runInContext('tab='+JSON.stringify(tabName)+';render()',context);
  assert.ok(app.innerHTML.includes(empty));
  assert.doesNotMatch(app.innerHTML,/class="ui-add"|data-ui="new-(student|class|plan|charge)"|ui-student-search|ui-onboarding/);
 }
+vm.runInContext('dash.academy.paid_until="2099-01-01";agendaDay="2027-01-07";agendaMode="Día";tab="Agenda";dash.crm_classes=[];render()',context);
+assert.match(app.innerHTML,/ui-agenda-empty/);assert.match(app.innerHTML,/No hay clases programadas para este jueves/);assert.match(app.innerHTML,/data-ui="new-class">\+ Agendar clase/);assert.match(app.innerHTML,/class="ui-add ui-agenda-fab"/);
+vm.runInContext('agendaDay="2027-01-05";agendaMode="Semana";dash.crm_classes=[{id:"class-a",name:"Karate",starts_at:"2027-01-05T18:00:00-03:00",capacity:12}];render()',context);
+assert.match(app.innerHTML,/>Mar</);assert.match(app.innerHTML,/>Mié</);assert.match(app.innerHTML,/ui-week-dot has-classes/);assert.match(app.innerHTML,/data-ui="today"/);
 vm.runInContext('tab="Más";morePage=null;render()',context);
 assert.doesNotMatch(app.innerHTML,/ui-academy-profile|<h2>|<form|<input/);
 vm.runInContext('morePage="invites";render()',context);
 assert.match(app.innerHTML,/data-id="student"/);assert.match(app.innerHTML,/data-id="academy"/);
-vm.runInContext('morePage="membership";render()',context);
+vm.runInContext('dash.academy.paid_until="2000-01-01";morePage="membership";render()',context);
 assert.doesNotMatch(app.innerHTML,/data-action="subscribe-platform"|<table|Activa tu membresía/);
 vm.runInContext('billingEnabled=true;render()',context);
 assert.match(app.innerHTML,/data-action="subscribe-platform"/);
 console.log('OK: interfaz mínima, controles según datos y permisos, contratación solo disponible si configurada.');
+vm.runInContext('billingEnabled=false;dash.academy.trial_until=new Date(Date.now()+29*86400000).toISOString();dash.academy.paid_until="2000-01-01";render()',context);
+assert.match(app.innerHTML,/<div class="billing-price">[^<]+<small>CLP \/ mes<\/small><\/div><p class="billing-price-note">Después de la prueba gratuita<\/p>/);assert.match(app.innerHTML,/Día [0-9]+ de 30/);assert.match(app.innerHTML,/billing-links/);assert.match(app.innerHTML,/billing-upcoming/);assert.match(app.innerHTML,/Próximamente/);assert.match(app.innerHTML,/billing-empty/);assert.match(app.innerHTML,/Aquí aparecerán tus comprobantes cuando realices el primer pago/);
 vm.runInContext('morePage=null;tab="Más";me.profile={full_name:"Matías Demo",occupation:"Instructor/a",phone:"123"};render()',context);
 assert.match(app.innerHTML,/class="academy-card"/);assert.match(app.innerHTML,/Editar mi academia/);
 assert.doesNotMatch(app.innerHTML,/<form/);
