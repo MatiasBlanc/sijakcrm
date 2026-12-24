@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import worker,{validSignature} from './worker.mjs';
+import worker,{validSignature,trialUntil,hasAccess,billingReady} from './worker.mjs';
 const secret='test-secret',id='123456',rid='request-1',ts=String(Date.now());
 const enc=new TextEncoder(),key=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
 const sig=Buffer.from(await crypto.subtle.sign('HMAC',key,enc.encode('id:'+id+';request-id:'+rid+';ts:'+ts+';'))).toString('hex');
@@ -144,3 +144,24 @@ try{
  assert.equal((await editRequest('classes/edit',{academy_id:aid,id:rid2,name:'Clase nueva',starts_at:'2098-01-01T18:00:00Z',capacity:10})).status,200);assert.equal(patches.at(-1).resource,'rpc/crm_edit_class');
 }finally{globalThis.fetch=originalFetch}
 console.log('OK: perfil, academia por rol, reautenticación, campos permitidos, edición operacional con membresía y filtro tenant.');
+// Billing mode is fail-closed; no provider calls or real funds in these tests.
+const fixed=Date.parse('2027-02-01T00:00:00Z');
+assert.equal(trialUntil({created_at:'2027-01-02T00:00:00Z'}),'2027-02-01T00:00:00.000Z');
+assert.equal(hasAccess({created_at:'2027-01-02T00:00:00Z'},fixed-1),true);
+assert.equal(hasAccess({created_at:'2027-01-02T00:00:00Z'},fixed),false);
+assert.equal(hasAccess({created_at:'bad'},fixed),false);
+assert.equal(hasAccess({created_at:'2026-12-01',paid_until:'2027-03-01'},fixed),true);
+const mockBilling={...proxyEnv,SAAS_PRICE_CLP:'29990',MP_PLATFORM_ACCESS_TOKEN:'mock-token',MP_PLATFORM_SELLER_ID:'test-seller',MP_WEBHOOK_SECRET:secret,MP_LIVE_MODE:'false'};
+assert.equal(billingReady(mockBilling),false);
+assert.equal(billingReady({...mockBilling,MP_LIVE_MODE:'true',MP_PLATFORM_SELLER_ID:undefined}),false);
+assert.equal(billingReady({...mockBilling,MP_LIVE_MODE:'true'}),true);
+try {
+ let providerCalls=0,dbWrites=0,createdAt=new Date().toISOString();
+ globalThis.fetch=async(url,opts)=>{const u=new URL(url);if(u.hostname==='api.mercadopago.com'){providerCalls++;throw Error('Unexpected provider call')}if(u.pathname==='/auth/v1/user')return Response.json(accountUser);const resource=u.searchParams.get('resource');if(opts.method!=='GET'){dbWrites++;throw Error('Unexpected write')}if(resource?.startsWith('academy_members?'))return Response.json([{role:'owner'}]);if(resource?.startsWith('academies?'))return Response.json([{id:aid,created_at:createdAt}]);return Response.json([])};
+ const pay=(e)=>worker.fetch(new Request(env.APP_ORIGIN+'/api/subscribe',{method:'POST',headers:{origin:env.APP_ORIGIN,'content-type':'application/json',cookie:'sijak_session=mock'},body:JSON.stringify({academy_id:aid,kind:'platform'})}),e);
+ assert.equal((await pay(mockBilling)).status,503);
+ assert.equal((await pay({...mockBilling,MP_LIVE_MODE:'true'})).status,409);
+ assert.equal((await worker.fetch(request(id,sig),mockBilling)).status,503);
+ assert.equal(providerCalls,0);assert.equal(dbWrites,0);
+}finally{globalThis.fetch=originalFetch}
+console.log('OK: 30 días exactos, expiración, cobro bloqueado durante prueba y webhook de pruebas sin mutación de producción.');
