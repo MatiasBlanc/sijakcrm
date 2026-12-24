@@ -115,7 +115,7 @@ const moreGroup=(title,rows)=>'<section class="more-group">'+rows.join("")+'</se
 const isManager=()=>{const membership=me.memberships.find(x=>x.academies.id===dash.academy.id);return ['owner','admin'].includes(membership?.role)};
 const academyCard=a=>'<button type="button" class="academy-card" data-action="more-open" data-page="academy" aria-label="'+(isManager()?'Editar mi academia':'Mi academia')+'"><span class="academy-card-icon">'+navIcon(moreItems.academy.icon)+'</span><span class="academy-card-content"><small>Mi academia</small><strong>'+esc(a.name)+'</strong><span>'+esc([a.city,(a.disciplines||[a.discipline]).filter(Boolean).join(', ')].filter(Boolean).join(' · '))+'</span></span><span class="academy-card-edit">'+navIcon(isManager()?'M12 20h9 M16 4l4 4-11 11H5v-4z':'M9 18l6-6-6-6')+'</span></button>';
 const moreMenu=(d,paid)=>'<nav class="more-menu" aria-label="Opciones de Más">'+academyCard(d.academy)+
- moreGroup("Academia",[moreRow("membership",paid?"Activa":"Pendiente"),moreRow("invites")])+
+ moreGroup("Academia",[moreRow("membership",Date.parse(d.academy.trial_until)>Date.now()&&!(Date.parse(d.academy.paid_until)>Date.now())?"Prueba":paid?"Activa":"Pendiente"),moreRow("invites")])+
  moreGroup("Integraciones",[moreRow("mp",d.connected?"Conectado":"Sin conectar"),moreRow("whatsapp","Próximamente")])+
  moreGroup("Cuenta",[moreRow("account")])+'</nav>';
 const editInput=(label,name,value='',type='text',attrs='')=>'<label>'+label+'<input type="'+type+'" name="'+name+'" value="'+esc(value)+'" '+attrs+'></label>';
@@ -153,15 +153,15 @@ const metricLine=items=>'<div class="ui-metric-line">'+items.map(([label,value])
 const fmtDay=(d,options)=>new Intl.DateTimeFormat('es-CL',{...options,timeZone:'UTC'}).format(new Date(d+'T12:00:00Z'));
 const uiHeading=(title,extra="")=>'<div class="more-heading"><button type="button" class="more-back" data-ui="back" aria-label="Volver">'+navIcon('M15 18l-6-6 6-6')+'</button><h1>'+esc(title)+'</h1>'+extra+'</div>';
 function render(){
- const d=dash,a=d.academy,paid=Date.parse(a.paid_until)>Date.now(),students=d.crm_students,plans=d.crm_plans,classes=d.crm_classes,subs=d.crm_subscriptions,studentSubs=subs.filter(x=>x.kind==='student'),platform=subs.find(x=>x.kind==='platform'&&!['failed','cancelled'].includes(x.status));
+ const d=dash,a=d.academy,trial=Date.parse(a.trial_until)>Date.now()&&!(Date.parse(a.paid_until)>Date.now()),paid=trial||Date.parse(a.paid_until)>Date.now(),students=d.crm_students,plans=d.crm_plans,classes=d.crm_classes,subs=d.crm_subscriptions,studentSubs=subs.filter(x=>x.kind==='student'),platform=subs.find(x=>x.kind==='platform'&&!['failed','cancelled'].includes(x.status));
  const now=Date.now(),today=uiDay(now),month=today.slice(0,7),payments=d.crm_payments.filter(p=>studentSubs.some(s=>s.id===p.subscription_id)),gross=payments.filter(p=>p.status==='approved'&&p.approved_at&&uiDay(p.approved_at).startsWith(month)).reduce((n,p)=>n+Number(p.amount||0),0);
  const studentPaid=id=>studentSubs.some(s=>s.student_id===id&&Date.parse(s.paid_until)>now),unpaid=students.filter(s=>!studentPaid(s.id)),todayClasses=classes.filter(c=>uiDay(c.starts_at)===today),upcoming=classes.filter(c=>Date.parse(c.starts_at)>=now).sort((x,y)=>Date.parse(x.starts_at)-Date.parse(y.starts_at)).slice(0,5);
  const hasBalance=studentSubs.filter(s=>s.paid_until&&Date.parse(s.paid_until)<=now&&!['cancelled','failed'].includes(s.status));
- const badge=paid?'Activa hasta '+date(a.paid_until):'Pendiente de activación',choices=me.memberships.map(x=>x.academies);
+ const badge=trial?'Prueba gratuita hasta '+date(a.trial_until):paid?'Activa hasta '+date(a.paid_until):'Pendiente de activación',choices=me.memberships.map(x=>x.academies);
  document.body.classList.add('signed-in');
  $('#account').innerHTML=choices.length>1?'<select id="academy" aria-label="Cambiar academia">'+opts(choices,x=>x.name)+'</select>':'<span class="academy-name">'+esc(a.name)+'</span>';
  if(choices.length>1)$('#academy').value=a.id;
- const billing=paid?'':me.price&&billingEnabled?'<p class="membership-price">'+clp(me.price)+' / mes</p><button data-action="subscribe-platform">'+(platform?'Continuar contratación':'Activar membresía')+'</button>':uiEmpty('Contratación no disponible');
+ const billing=trial?'<p class="membership-price">'+clp(me.price)+' / mes después de la prueba</p>':paid?'':me.price&&billingEnabled?'<p class="membership-price">'+clp(me.price)+' / mes</p><button data-action="subscribe-platform">'+(platform?'Continuar contratación':'Activar membresía')+'</button>':uiEmpty('Contratación no disponible');
  const locked=()=>{uiDetail=null;tab='Más';morePage='membership';refMode=null;refData=null;render();};
  const manager=isManager(),activePlans=plans.filter(p=>p.active!==false),canCharge=manager&&paid&&students.length&&activePlans.length&&d.connected;
  const classRow=c=>uiRow(c.name,uiDay(c.starts_at)+' · '+localTime(c.starts_at),d.crm_bookings.filter(b=>b.class_id===c.id).length+'/'+c.capacity,'class-detail',c.id);
@@ -205,7 +205,7 @@ function render(){
  app.innerHTML=primaryNav()+(tab==='Más'&&morePage?moreHeading():'<div class="page-heading"><h1>'+title+'</h1>'+add+'</div>');
  if(tab==='Más'&&morePage==='invites'&&refMode&&refData){app.innerHTML+=referralUI(refMode,students,paid);return}
  if(tab==='Inicio'){
-  app.innerHTML+=(!paid?uiRow('Membresía pendiente','','','membership'):'')+metricLine([['Alumnos',students.length],['Cobrado este mes',clp(gross)]]);
+  app.innerHTML+=(trial?uiRow('Prueba gratuita',date(a.trial_until),'','membership'):!paid?uiRow('Membresía pendiente','','','membership'):'')+metricLine([['Alumnos',students.length],['Cobrado este mes',clp(gross)]]);
   const pending=(hasBalance.length?uiRow('Cuotas vencidas','',String(hasBalance.length),'charges'):'')+(unpaid.length?uiRow('Alumnos por cobrar','',String(unpaid.length),'unpaid'):'')+(todayClasses.length?uiRow('Clases de hoy','',String(todayClasses.length),'today'):'');
   if(pending)app.innerHTML+='<h2 class="ui-section-title">Pendientes</h2>'+pending;
   if(upcoming.length)app.innerHTML+='<h2 class="ui-section-title">Próximas clases</h2>'+upcoming.map(classRow).join('');
