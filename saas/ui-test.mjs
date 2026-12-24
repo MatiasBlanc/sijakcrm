@@ -25,7 +25,7 @@ vm.runInContext('tab="Más";render()',context);assert.match(app.innerHTML,/Mi ac
 vm.runInContext('morePage="academy";render()',context);assert.match(app.innerHTML,/Taekwon-Do ITF, Boxeo/);assert.match(app.innerHTML,/aria-label="Volver"/);assert.doesNotMatch(app.innerHTML,/data-action="logout"/);
 vm.runInContext('morePage="account";render()',context);assert.match(app.innerHTML,/Cerrar sesión/);assert.match(app.innerHTML,/test@example.invalid/);
 vm.runInContext('morePage="membership";render()',context);assert.match(app.innerHTML,/Historial de pagos/);assert.doesNotMatch(app.innerHTML,/Mi cuenta/);
-vm.runInContext('morePage="mp";render()',context);assert.match(app.innerHTML,/data-action="connect"/);
+vm.runInContext('merchantBillingEnabled=true;morePage="mp";render()',context);assert.match(app.innerHTML,/data-action="connect"/);
 vm.runInContext('morePage="whatsapp";render()',context);assert.match(app.innerHTML,/Próximamente/);assert.doesNotMatch(app.innerHTML,/data-action="connect"/);
 vm.runInContext('morePage=null;render()',context);assert.match(app.innerHTML,/aria-label="Opciones de Más"/);
 vm.runInContext('authUI()',context);assert.ok(!classes.has('signed-in'));assert.doesNotMatch(app.innerHTML,/workspace-nav/);
@@ -35,13 +35,13 @@ console.log('OK: cinco páginas, formularios independientes, selector de academi
 // The exact QR matrix was independently checked against ReportLab QR v4-L mask 0.
 context.TextEncoder=TextEncoder;
 vm.runInContext('me={email:"test@example.invalid",price:15000,memberships:[{role:"owner",academies:{id:"a",name:"Academia demo"}}]}',context);
-vm.runInContext('tab="Más";morePage="invites";refMode="student";refData={codes:[{code:"a".repeat(32),student_id:"s"}],leads:[],history:[]}; selectedCode="a".repeat(32);render()',context);
+vm.runInContext('tab="Más";morePage="invites";refMode="student";refData={campaign:{enabled:true,name:"Invita",reward_type:"percent",reward_value:10,beneficiary:"both"},codes:[{code:"a".repeat(32),student_id:"s"}],leads:[],history:[]}; selectedCode="a".repeat(32);render()',context);
 assert.match(app.innerHTML,/Configurar campaña/);assert.doesNotMatch(app.innerHTML,/<form/);assert.match(app.innerHTML,/Código QR de invitación/);
 assert.match(app.innerHTML,/student_ref=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/);
 assert.match(app.innerHTML,/Los importes, descuentos y cobros reales no se modifican/);
 assert.equal((app.innerHTML.match(/data-action="tab"/g)||[]).length,5);
 vm.runInContext('tab="Más";morePage="invites";refMode="academy";refData={codes:[{code:"b".repeat(32)}],history:[]};selectedCode="b".repeat(32);render()',context);
-assert.match(app.innerHTML,/50% de su primera cuota/);assert.match(app.innerHTML,/<h1>Referidos · Academias<\/h1>/);assert.doesNotMatch(app.innerHTML,/class="?card/);assert.doesNotMatch(app.innerHTML,/<(?:form|input|select)\b/);assert.match(app.innerHTML,/aria-label="Volver"/);assert.match(app.innerHTML,/\?ref=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/);
+assert.match(app.innerHTML,/50% de su primera cuota/);assert.match(app.innerHTML,/<h1>Referidos<\/h1>/);assert.match(app.innerHTML,/aria-label="Tipo de referidos"/);assert.doesNotMatch(app.innerHTML,/class="?card/);assert.doesNotMatch(app.innerHTML,/<(?:form|input|select)\b/);assert.match(app.innerHTML,/aria-label="Volver"/);assert.match(app.innerHTML,/\?ref=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/);
 assert.equal((app.innerHTML.match(/data-action="tab"/g)||[]).length,5);
 console.log('OK: referidos centralizados en Más, QR/enlaces y aviso de descuentos desactivados.');
 vm.runInContext('refMode=null;morePage=null;tab="Inicio";dash.academy.paid_until="2000-01-01";render()',context);
@@ -86,3 +86,14 @@ for(const [key,id,route] of [['edit-student','s','students/edit'],['edit-plan','
  assert.ok(app.innerHTML.includes('data-form="'+route+'"'));
 }
 console.log('OK: academia y perfil editables sin membresía, campos precargados, permisos y edición de alumnos, planes y clases.');
+
+// Logo uploader is reusable in onboarding & editing, and menu hides discipline lists.
+vm.runInContext('academyUI()',context);
+assert.match(app.innerHTML,/data-logo-field/);assert.match(app.innerHTML,/data-logo-action="choose"/);assert.match(app.innerHTML,/data-logo-action="paste"/);
+assert.match(app.innerHTML,/name="logo_data"/);
+vm.runInContext('tab="Más";morePage=null;refMode=null;uiDetail=null;dash.academy.logo_data="data:image/png;base64,iVBORw0KGgo=";render()',context);
+assert.match(app.innerHTML,/class="academy-card-icon"><img src="data:image\/png;base64,/);
+assert.doesNotMatch(app.innerHTML,/Taekwon-Do ITF, Boxeo/);
+vm.runInContext('morePage="academy";render()',context);
+assert.match(app.innerHTML,/data-logo-action="remove"/);assert.match(app.innerHTML,/name="logo_data" value="data:image\/png;base64,/);
+console.log("OK: logo opcional en alta y edición, reemplazo/quitar, tarjeta compacta.");

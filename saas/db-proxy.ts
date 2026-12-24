@@ -8,7 +8,7 @@ const routes: Record<string, string[]> = {
   crm_subscriptions: ["GET", "POST", "PATCH"],
   crm_mp_connections: ["GET", "POST", "PATCH"],
   crm_oauth_states: ["GET", "POST", "DELETE"],
-  "rpc/crm_referrals": ["POST"], "rpc/crm_create_academy": ["POST"], "rpc/crm_book": ["POST"], "rpc/crm_edit_class": ["POST"], "rpc/crm_record_payment": ["POST"],
+  "rpc/crm_dashboard_bootstrap": ["POST"], "rpc/crm_referrals": ["POST"], "rpc/crm_create_academy": ["POST"], "rpc/crm_book": ["POST"], "rpc/crm_edit_class": ["POST"], "rpc/crm_record_payment": ["POST"],
 };
 const reply = (status: number) => Response.json({error:"Request rejected"},{status,headers:{"Cache-Control":"no-store"}});
 Deno.serve(async (req: Request) => {
@@ -38,7 +38,7 @@ Deno.serve(async (req: Request) => {
       if(body.length>32768) return reply(413);
       const parsed=JSON.parse(body);
       const editFields: Record<string,string[]> = {
-        academies:["name","country","city","discipline","disciplines","student_range","contact_email"],
+        academies:["name","country","city","discipline","disciplines","student_range","contact_email","logo_data"],
         crm_students:["name","email","phone"],
         crm_plans:["name","price","active"],
       };

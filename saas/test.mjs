@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import worker,{validSignature,trialUntil,hasAccess,billingReady,merchantReady} from './worker.mjs';
+import worker,{validSignature,trialUntil,hasAccess,billingReady,merchantReady,academyLogo} from './worker.mjs';
 const secret='test-secret',id='123456',rid='request-1',ts=String(Date.now());
 const enc=new TextEncoder(),key=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
 const sig=Buffer.from(await crypto.subtle.sign('HMAC',key,enc.encode('id:'+id+';request-id:'+rid+';ts:'+ts+';'))).toString('hex');
@@ -132,7 +132,7 @@ try{
  const data={academy_id:aid,name:'Academia nueva',country:'Chile',city:'Coquimbo',disciplines:['Boxeo','Karate'],student_range:'1–20',contact_email:'contacto@example.invalid',paid_until:'2099-01-01',role:'owner'};
  assert.equal((await editRequest('academies/edit',data)).status,200);
  assert.deepEqual(patches.at(-1).body,{name:'Academia nueva',country:'Chile',city:'Coquimbo',discipline:'Boxeo',disciplines:['Boxeo','Karate'],student_range:'1–20',contact_email:'contacto@example.invalid'});
- membershipRole='member';assert.equal((await editRequest('academies/edit',data)).status,403);membershipRole='owner';
+ assert.equal((await editRequest('academies/edit',{...data,logo_data:null})).status,200);assert.equal(patches.at(-1).body.logo_data,null);membershipRole='member';assert.equal((await editRequest('academies/edit',data)).status,403);membershipRole='owner';
  assert.equal((await editRequest('account/profile',{full_name:'New Name',phone:'123',occupation:'Instructor/a',role:'owner'})).status,200);assert.deepEqual(patches.at(-1).body,{data:{full_name:'New Name',phone:'123',occupation:'Instructor/a'}});
  assert.equal((await editRequest('account/email',{email:'new@example.invalid',current_password:'test-password'})).status,200);assert.equal(patches.at(-1).auth,'Bearer verified');
  assert.equal((await editRequest('account/password',{current_password:'test-password',password:'NewPass1!',confirm_password:'different'})).status,400);
@@ -201,3 +201,28 @@ for(const key of ["MP_CLIENT_ID","MP_CLIENT_SECRET","TOKEN_ENCRYPTION_KEY","MP_P
 const merchantHealth=await worker.fetch(new Request(env.APP_ORIGIN+"/api/health"),{...env,...merchantMock});
 const merchantFlags=await merchantHealth.json();assert.equal(merchantFlags.merchantBilling,true);assert.equal(merchantFlags.billing,false);
 console.log("OK: estados independientes de facturación SIJAK y cobros de academias.");
+
+// Raster logo validation and the new single-call dashboard bootstrap.
+const demoLogo="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2XcAAAAASUVORK5CYII=";
+assert.equal(academyLogo(demoLogo),demoLogo);assert.equal(academyLogo(null),null);
+for(const logo of ['https://evil.example/logo.png','data:image/svg+xml;base64,PHN2Zz4=','data:image/png;base64,AAAA','data:image/png;base64,'+'A'.repeat(24576),false])assert.throws(()=>academyLogo(logo));
+try{
+ let calls=[],captured;
+ globalThis.fetch=async(url,opts)=>{
+  const u=new URL(url),resource=u.searchParams.get('resource');calls.push(resource||u.pathname);
+  if(u.pathname==='/auth/v1/user')return Response.json(accountUser);
+  if(resource==='rpc/crm_dashboard_bootstrap'){captured=JSON.parse(opts.body);return Response.json({memberships:[{role:'owner',academies:{id:aid,name:'Test'}}],dashboard:{academy:{id:aid,created_at:'2026-12-01'},crm_students:[],crm_plans:[],crm_classes:[],crm_bookings:[],crm_subscriptions:[],crm_payments:[],connected:false}})}
+  if(resource?.startsWith('academy_members?'))return Response.json([{role:'owner'}]);
+  if(resource?.startsWith('academies?')&&opts.method==='GET')return Response.json([]);
+  if(resource==='rpc/crm_create_academy'){captured=JSON.parse(opts.body);return Response.json(aid)}
+  if(resource==='rpc/crm_referrals'){captured=JSON.parse(opts.body);return Response.json({id:aid})}
+  throw Error('unexpected '+url)
+ };
+ const without=await worker.fetch(new Request(env.APP_ORIGIN+'/api/bootstrap'),proxyEnv);assert.equal((await without.json()).me,null);assert.equal(calls.length,0);
+ const boot=await worker.fetch(new Request(env.APP_ORIGIN+'/api/bootstrap?academy='+aid,{headers:{cookie:'sijak_session=mock'}}),proxyEnv);assert.equal(boot.status,200);assert.equal((await boot.json()).dashboard.academy.id,aid);assert.deepEqual(calls,['/auth/v1/user','rpc/crm_dashboard_bootstrap']);assert.deepEqual(captured,{p_user:uid,p_academy:aid});assert.match(boot.headers.get('server-timing'),/auth;dur=.*db;dur=/);
+ const formData={name:'Academia demo',country:'Chile',city:'Coquimbo',student_range:'1–20',disciplines:['Boxeo'],logo_data:demoLogo};
+ assert.equal((await editRequest('academies',formData)).status,201);assert.equal(captured.p_logo_data,demoLogo);
+ assert.equal((await editRequest('academies',{...formData,referral_code:'a'.repeat(32)})).status,201);assert.equal(captured.p_data.logo_data,demoLogo);
+ assert.equal((await editRequest('academies',{...formData,logo_data:'data:image/svg+xml;base64,AAAA'})).status,400);
+}finally{globalThis.fetch=originalFetch}
+console.log('OK: logo validado, alta directa y referida; bootstrap sin llamadas innecesarias y sesión verificada.');
