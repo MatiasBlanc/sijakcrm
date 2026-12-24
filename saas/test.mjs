@@ -20,9 +20,10 @@ try{
  let captured;
  globalThis.fetch=async (url,opts)=>{captured=JSON.parse(opts.body);return Response.json({id:'fake'});};
  assert.equal((await signup({...registration,full_name:''})).status,400);
- assert.equal((await signup({...registration,occupation:'owner'})).status,400);
+ assert.equal((await signup({...registration,occupation:'owner',role:'admin'})).status,200);
+ assert.equal(captured.data.role,undefined);
  assert.equal((await signup(registration)).status,200);
- assert.deepEqual(captured.data,{full_name:'Prueba Demo',phone:null,occupation:'Instructor/a'});
+ assert.deepEqual(captured.data,{full_name:'Prueba Demo'});
  assert.equal(captured.data.role,undefined);
 }finally{globalThis.fetch=originalFetch}
 console.log('OK: validación de registro y perfil sin privilegios.');
@@ -71,14 +72,14 @@ console.log('OK: errores de autenticación comprensibles y sin detalles sensible
 try {
  let called=0;
  globalThis.fetch=async()=>{called++;return Response.json({id:'fake'})};
- for(const password of ['Ab1!','password1!','PASSWORD1!','Password!','Password1','Password1 ']){
+ for(const password of ['Ab1!','1234567','a'.repeat(129)]){
   assert.equal((await signup({...registration,password})).status,400);
  }
  assert.equal(called,0);
- assert.equal((await signup({...registration,password:'Prueba1!'})).status,200);
+ assert.equal((await signup({...registration,password:'password'})).status,200);
  assert.equal(called,1);
 }finally{globalThis.fetch=originalFetch}
-console.log('OK: cinco criterios de contraseña exigidos por el backend y mínimo de ocho caracteres.');
+console.log('OK: mínimo de ocho caracteres sin composición obligatoria.');
 try {
  const userId='11111111-1111-4111-8111-111111111111',academyId='22222222-2222-4222-8222-222222222222';
  let captured;
@@ -264,3 +265,17 @@ try{
  assert.equal((await post('membership/test-checkout',flexible,testBody)).status,200);assert.equal(writes,2);
 }finally{globalThis.fetch=originalFetch}
 console.log('OK: checkout embebido, consentimiento, precio de servidor, acceso por rol, duplicados, aislamiento de prueba y cancelación simulada.');
+
+// OTP and recovery: only verified sessions receive the regular cookie.
+try{
+ let captured;
+ globalThis.fetch=async(url,opts)=>{captured={url,body:JSON.parse(opts.body),headers:opts.headers};return Response.json({access_token:'verified-otp',expires_in:3600,user:{email_confirmed_at:'2026-12-24'}})};
+ assert.equal((await postAuth('auth/verify',{email:'test@example.com',token:'12345'})).status,400);
+ const verified=await postAuth('auth/verify',{email:'test@example.com',token:'123456'});assert.equal(verified.status,200);assert.match(verified.headers.get('set-cookie'),/sijak_session=verified-otp/);assert.equal(captured.body.type,'signup');
+ assert.equal((await postAuth('auth/resend',{email:'test@example.com'})).status,200);assert.equal(captured.body.type,'signup');
+ assert.equal((await postAuth('auth/forgot',{email:'test@example.com'})).status,200);assert.match(captured.url,/\/recover$/);
+ const recovery=await worker.fetch(new Request(env.APP_ORIGIN+'/api/auth/recovery?token_hash='+('a'.repeat(40))),authEnv);assert.equal(recovery.status,303);assert.match(recovery.headers.get('location'),/auth=recovery$/);assert.match(recovery.headers.get('set-cookie'),/sijak_recovery=verified-otp/);assert.doesNotMatch(recovery.headers.get('set-cookie'),/sijak_session=/);
+ assert.equal((await postAuth('auth/reset',{password:'abcdefgh'})).status,400);
+ const reset=await worker.fetch(new Request(env.APP_ORIGIN+'/api/auth/reset',{method:'POST',headers:{origin:env.APP_ORIGIN,'content-type':'application/json',cookie:'sijak_recovery=verified-otp'},body:JSON.stringify({password:'abcdefgh'})}),authEnv);assert.equal(reset.status,200);assert.equal(captured.headers.Authorization,'Bearer verified-otp');assert.match(reset.headers.get('set-cookie'),/Max-Age=0/);
+}finally{globalThis.fetch=originalFetch}
+console.log('OK: OTP único de 6 dígitos, reenvío, recuperación con cookie separada y contraseña de 8 caracteres.');

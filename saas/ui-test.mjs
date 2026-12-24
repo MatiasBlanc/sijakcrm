@@ -89,11 +89,15 @@ console.log('OK: academia y perfil editables sin membresía, campos precargados,
 
 // Logo uploader is reusable in onboarding & editing, and menu hides discipline lists.
 vm.runInContext('academyUI()',context);
-assert.match(app.innerHTML,/data-logo-field/);assert.match(app.innerHTML,/data-logo-action="choose"/);assert.match(app.innerHTML,/data-logo-action="paste"/);
-assert.match(app.innerHTML,/name="logo_data"/);
-vm.runInContext('tab="Más";morePage=null;refMode=null;uiDetail=null;dash.academy.logo_data="data:image/png;base64,iVBORw0KGgo=";render()',context);
+assert.match(app.innerHTML,/¿Qué harás en SIJAK/);
+vm.runInContext('onboardingView="owner";academyUI()',context);assert.match(app.innerHTML,/Crear mi academia/);assert.doesNotMatch(app.innerHTML,/<select|data-logo-field/);
+vm.runInContext('onboardingView="instructor";academyUI()',context);assert.match(app.innerHTML,/Código de invitación/);
+vm.runInContext('onboardingView="request";academyUI()',context);assert.match(app.innerHTML,/Solicitar acceso/);
+vm.runInContext('authMode="register";authUI()',context);assert.equal((app.innerHTML.match(/<input /g)||[]).length,3);assert.doesNotMatch(app.innerHTML,/confirm_password|<select/);
+vm.runInContext('authMode="login";authUI()',context);assert.match(app.innerHTML,/¿Olvidaste tu contraseña/);
+vm.runInContext('me={email:"test@example.invalid",memberships:[{role:"owner",academies:{id:"a",name:"Academia demo"}}]};tab="Más";morePage=null;refMode=null;uiDetail=null;dash.academy.logo_data="data:image/png;base64,iVBORw0KGgo=";render()',context);
 assert.match(app.innerHTML,/class="academy-card-icon"><img src="data:image\/png;base64,/);
 assert.doesNotMatch(app.innerHTML,/Taekwon-Do ITF, Boxeo/);
 vm.runInContext('morePage="academy";render()',context);
 assert.match(app.innerHTML,/data-logo-action="remove"/);assert.match(app.innerHTML,/name="logo_data" value="data:image\/png;base64,/);
-console.log("OK: logo opcional en alta y edición, reemplazo/quitar, tarjeta compacta.");
+console.log("OK: alta minimalista, logo opcional en edición, reemplazo/quitar, tarjeta compacta.");

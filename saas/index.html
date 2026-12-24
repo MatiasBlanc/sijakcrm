@@ -72,4 +72,52 @@ button,input,select{min-height:44px} .tabs button.active{font-weight:750}
 .referral-view{max-width:740px;margin:0 auto}.referral-tabs{max-width:740px}.ref-benefits{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--border);background:#fff;border-radius:8px;overflow:hidden;margin:14px 0 6px}.ref-benefits>div{min-width:0;display:grid;gap:4px;padding:12px}.ref-benefits>div+div{border-left:1px solid var(--border)}.ref-benefits small,.ref-campaign small{font-size:12px;color:var(--muted)}.ref-benefits strong{font:500 clamp(18px,4vw,25px)/1.15 "Cal Sans",Satoshi,sans-serif;letter-spacing:-.02em;overflow-wrap:anywhere}.ref-note{font-size:12px;margin:8px 0 12px;line-height:1.5}
 .ref-campaign{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:14px 0;border-bottom:1px solid var(--border)}.ref-campaign>div{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}.ref-campaign button,.ref-panel-title button{font-size:12px;padding:8px 10px;flex:none;border-radius:4px}.ref-panel{padding:17px 0;margin:0;border-bottom:1px solid var(--border)}.ref-panel-title{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}.ref-panel-title h2{font-size:19px;margin:0}.ref-panel-title .muted{font-size:12px;text-align:right}.ref-panel>label{max-width:400px}.ref-panel p:last-child{margin-bottom:0}.ref-share-actions{display:flex;gap:8px}.ref-share-actions>*{flex:1;text-align:center;min-width:0;min-height:44px;border-radius:4px;display:flex!important;align-items:center;justify-content:center}.ref-whatsapp{background:var(--surface)!important}.ref-expand{margin:9px 0 0;border:0;background:none;padding:0}.ref-expand summary{cursor:pointer;font-weight:600;font-size:13px;min-height:36px;padding:8px 0}.ref-expand .muted{margin:5px 0}.ref-qr-box{text-align:center;padding:12px;background:white;border:1px solid var(--border);border-radius:6px}.ref-qr-box .ref-qr{max-width:100%;width:154px;height:auto;border:0}.ref-qr-box .ref-link{margin:7px 0 0}.ref-record{display:grid;gap:4px;padding:12px 0;border-top:1px solid var(--border);min-width:0}.ref-record-top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.ref-record-top strong{min-width:0;overflow-wrap:anywhere;font-size:15px}.ref-record small{color:var(--muted);font-size:12px;overflow-wrap:anywhere}.ref-state{flex:none;font-size:11px;background:var(--surface);border-radius:20px;padding:3px 8px;color:var(--muted)}.ref-state.ready{color:#176b3a;background:#e7f6ed}.ref-record-actions{display:flex;gap:8px;margin-top:4px}.ref-record-actions button{flex:1;border-radius:4px;font-size:13px}.ref-record .ref-expand{margin:0}
 @media(max-width:400px){.logo-drop{gap:9px;padding:9px}.logo-preview{width:58px;height:58px;flex-basis:58px}.logo-actions button{padding:6px 8px}.ref-panel-title h2{font-size:18px}.ref-panel-title button{padding:6px 7px}}
-</style></head><body><header><div class="brand">SIJAK<span>CRM</span></div><div id="account" class="actions"></div></header><main><div id="status" role="status"></div><div id="app"><p class="muted" role="status">Cargando SIJAK…</p></div><div class="foot"><a href="/demo/">Ver el prototipo original (datos ficticios)</a></div></main><script type="module" src="/app.mjs"></script></body></html>
+
+/* Mobile-first auth only; keep the dashboard system unchanged. */
+body:not(.signed-in) header{background:#f7f7f2;border:0;padding:12px 20px;height:54px;min-height:54px}
+body:not(.signed-in) .brand span{display:none}
+body:not(.signed-in) main{padding:0 20px;max-width:520px}
+body:not(.signed-in) #status:empty{display:none}
+body:not(.signed-in) #status:not(:empty){margin:0 0 6px;padding:8px 12px;font-size:14px}
+body:not(.signed-in) .auth-layout{display:block;background:transparent;border:0;border-radius:0;margin:0;max-width:none;overflow:visible}
+body:not(.signed-in) .auth-layout .auth{display:flex;flex-direction:column;justify-content:space-between;min-height:calc(100svh - 54px);padding:8px 0 max(16px,env(safe-area-inset-bottom));background:transparent;gap:12px}
+.auth-top{display:flex;flex-direction:column;gap:6px;min-height:0}
+.auth-top:empty{display:none}
+.auth-main{width:100%;margin:auto 0}
+body:not(.signed-in) .auth-main h1{font-size:clamp(28px,7vw,36px);line-height:1.1;margin:0 0 12px}
+.auth-main p{font-size:15px;line-height:1.45;margin:0 0 12px}
+.auth-main .auth-subtitle{margin-bottom:16px}
+.auth-main form{display:flex;flex-direction:column;gap:8px}
+.auth-field{display:grid;gap:4px;min-width:0}
+.auth-field label{font-size:15px;font-weight:650;margin:0;line-height:1.25}
+.auth-field input{height:50px;font-size:16px;line-height:1.2;border:1px solid #a7aaa1;border-radius:7px;margin:0;padding:10px 12px}
+.auth-main .auth-field input:focus-visible{outline:none;border-color:#111827;box-shadow:0 0 0 3px rgba(17,24,39,.16)}
+.auth-field input[aria-invalid=true]{border-color:#a92727}
+.auth-field .password-row input{padding-right:114px}
+.auth-field .password-row button{display:flex;gap:4px;align-items:center;justify-content:center;position:absolute;right:2px;top:1px;bottom:auto;min-height:48px;font-size:14px;padding:0 9px;background:transparent}
+.auth-field .password-row svg{width:20px;height:20px}
+.auth-field-error,.auth-form-error{color:#9d2424;font-size:13px;line-height:1.25}
+.auth-field-error:empty,.auth-form-error:empty{display:none}
+.auth-primary,.auth-main .submit{min-height:52px;width:100%;border-radius:6px;background:var(--brand);font-size:17px;color:#0e0f10;font-weight:700}
+.auth-layout button:disabled{opacity:1;background:#e5e7eb!important;color:#4b5563!important;cursor:not-allowed}
+.auth-google{min-height:48px;margin-top:10px;width:100%;background:white;border:1px solid var(--border)}
+.auth-link{border:0;background:transparent!important;color:#101112;font-size:15px;min-height:44px;padding:4px 0;text-decoration:underline;text-underline-offset:3px;text-align:left;font-weight:650}
+.auth-top .auth-link{text-decoration:none;align-self:flex-start;min-height:36px}
+.auth-right{text-align:right;margin-top:-6px}
+.auth-footer{text-align:center;font-size:15px;display:flex;justify-content:center;align-items:center;gap:6px;flex-wrap:wrap}
+.auth-progress{font-size:13px;font-weight:650;color:#595e62;display:grid;gap:5px}
+.auth-progress [role=progressbar]{height:4px;background:#e0e1d9;border-radius:4px;overflow:hidden}
+.auth-progress i{display:block;height:100%;background:#a6d600}
+.auth-main .auth-hint{font-size:13px;margin:0;color:#595e62}
+.auth-roles{display:grid;gap:12px}
+.auth-roles button{display:grid;gap:5px;text-align:left;border:1px solid var(--border);background:white;min-height:90px;padding:15px;border-radius:8px}
+.auth-roles strong{font-size:17px;line-height:1.25}
+.auth-roles span{font-size:15px;font-weight:400;color:#595e62;line-height:1.35}
+.auth-roles button:focus-visible,.auth-roles button:hover{border-color:#111827;background:#edffc0}
+.auth-verify-actions{display:flex;justify-content:space-between;gap:6px;margin-top:6px}
+.auth-separator{color:#595e62;font-size:14px;margin:14px 0 3px}
+.auth-main>.auth-link{display:block;width:100%}
+@media(min-width:721px){body:not(.signed-in) header{max-width:520px;margin:auto}body:not(.signed-in) .auth-layout .auth{min-height:min(620px,calc(100svh - 54px));padding:14px 0 20px}}
+@media(max-height:650px){body:not(.signed-in) .auth-layout .auth{gap:6px;padding-top:3px}.auth-main h1{margin-bottom:8px}.auth-main .auth-subtitle{margin-bottom:8px}.auth-main form{gap:6px}.auth-roles button{min-height:72px;padding:10px}.auth-main .auth-google{margin-top:5px}}
+
+</style></head><body><header><div class="brand">SIJAK<span>CRM</span></div><div id="account" class="actions"></div></header><main><div id="status" role="status"></div><div id="app"><p class="muted" role="status">Cargando SIJAK…</p></div></main><script type="module" src="/app.mjs"></script></body></html>
