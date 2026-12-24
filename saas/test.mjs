@@ -149,7 +149,7 @@ console.log('OK: endpoints públicos, consentimiento, CSRF, autenticación y des
 const uid='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',aid='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',rid2='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const accountUser={id:uid,email:'person@example.invalid',email_confirmed_at:'2026-01-01',user_metadata:{full_name:'Existing'},identities:[{provider:'email'}]};
 const editEnv={...proxyEnv};
-let membershipRole='owner',membershipPaid=false,patches=[];
+let membershipRole='owner',membershipPaid=false,patches=[],classRows=[];
 const editRequest=(route,body)=>worker.fetch(new Request(editEnv.APP_ORIGIN+'/api/'+route,{method:'POST',headers:{origin:editEnv.APP_ORIGIN,'content-type':'application/json',cookie:'sijak_session=test-token'},body:JSON.stringify(body)}),editEnv);
 try{
  globalThis.fetch=async(url,opts)=>{
@@ -159,6 +159,7 @@ try{
   if(u.pathname==='/auth/v1/user'&&opts.method==='PUT'){patches.push({url,body:JSON.parse(opts.body),auth:opts.headers.Authorization});return Response.json(accountUser)}
   if(res?.startsWith('academy_members?'))return Response.json([{role:membershipRole}]);
   if(res?.startsWith('academies?')&&opts.method==='GET')return Response.json([{id:aid,paid_until:membershipPaid?'2099-01-01':'2000-01-01'}]);
+  if(res==='crm_classes'&&opts.method==='POST'){classRows=JSON.parse(opts.body);return Response.json(classRows.map((row,i)=>({...row,id:String(i)})))}
   if(opts.method==='PATCH'||res==='rpc/crm_edit_class'){patches.push({resource:res,body:JSON.parse(opts.body)});return Response.json(opts.method==='PATCH'?[{id:rid2}]:{ok:true})}
   throw Error('Unexpected request '+url);
  };
@@ -175,8 +176,13 @@ try{
  assert.equal((await editRequest('students/edit',{academy_id:aid,id:rid2,name:'Alumno nuevo',email:'test@example.invalid'})).status,200);assert.match(patches.at(-1).resource,/academy_id=eq\.aaaaaaaa/);
  assert.equal((await editRequest('plans/edit',{academy_id:aid,id:rid2,name:'Plan nuevo',price:12000,active:false})).status,200);
  assert.equal((await editRequest('classes/edit',{academy_id:aid,id:rid2,name:'Clase nueva',starts_at:'2098-01-01T18:00:00Z',capacity:10})).status,200);assert.equal(patches.at(-1).resource,'rpc/crm_edit_class');
+ const occurrences=['2098-01-05T18:00:00.000Z','2098-01-07T18:00:00.000Z','2098-01-12T18:00:00.000Z'];
+ let single=await editRequest('classes',{academy_id:aid,name:'Boxeo',starts_at:occurrences[0],capacity:12});assert.equal(single.status,201);assert.equal((await single.json()).created,1);assert.equal(classRows.length,1);
+ let schedule=await editRequest('classes',{academy_id:aid,name:'Boxeo',starts_at:occurrences[0],capacity:12,occurrences});assert.equal(schedule.status,201);assert.equal((await schedule.json()).created,3);assert.equal(classRows.length,3);assert.ok(classRows.every(row=>row.academy_id===aid&&row.name==='Boxeo'&&row.capacity===12));assert.deepEqual(classRows.map(row=>row.starts_at),occurrences);
+ assert.equal((await editRequest('classes',{academy_id:aid,name:'Boxeo',capacity:12,occurrences:[occurrences[0],occurrences[0]]})).status,400);
+ assert.equal((await editRequest('classes',{academy_id:aid,name:'Boxeo',capacity:12,occurrences:Array(101).fill(occurrences[0])})).status,400);
 }finally{globalThis.fetch=originalFetch}
-console.log('OK: perfil, academia por rol, reautenticación, campos permitidos, edición operacional con membresía y filtro tenant.');
+console.log('OK: perfil, academia por rol, reautenticación, edición operacional y creación de series de clases validada.');
 // Billing mode is fail-closed; no provider calls or real funds in these tests.
 const fixed=Date.parse('2027-02-01T00:00:00Z');
 assert.equal(trialUntil({created_at:'2027-01-02T00:00:00Z'}),'2027-02-01T00:00:00.000Z');
