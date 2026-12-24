@@ -8,7 +8,7 @@ const routes: Record<string, string[]> = {
   crm_subscriptions: ["GET", "POST", "PATCH"],
   crm_mp_connections: ["GET", "POST", "PATCH"],
   crm_oauth_states: ["GET", "POST", "DELETE"],
-  "rpc/crm_dashboard_bootstrap": ["POST"], "rpc/crm_referrals": ["POST"], "rpc/crm_create_academy": ["POST"], "rpc/crm_book": ["POST"], "rpc/crm_edit_class": ["POST"], "rpc/crm_record_payment": ["POST"],
+  "rpc/crm_dashboard_bootstrap": ["POST"], "rpc/crm_referrals": ["POST"], "rpc/crm_create_academy": ["POST"], "rpc/crm_create_academy_onboarding": ["POST"], "rpc/crm_join_academy": ["POST"], "rpc/crm_request_academy_access": ["POST"], "rpc/crm_book": ["POST"], "rpc/crm_edit_class": ["POST"], "rpc/crm_record_payment": ["POST"],
 };
 const reply = (status: number) => Response.json({error:"Request rejected"},{status,headers:{"Cache-Control":"no-store"}});
 Deno.serve(async (req: Request) => {
