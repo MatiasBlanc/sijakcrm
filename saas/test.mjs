@@ -165,3 +165,31 @@ try {
  assert.equal(providerCalls,0);assert.equal(dbWrites,0);
 }finally{globalThis.fetch=originalFetch}
 console.log('OK: 30 días exactos, expiración, cobro bloqueado durante prueba y webhook de pruebas sin mutación de producción.');
+// Simulate provider responses locally, including a verified approved and rejected charge.
+const liveMock={...mockBilling,MP_LIVE_MODE:'true'};
+const paymentId='123456', subId=rid2, providerId='subscription-test';
+const signedBody=(type,status)=>new Request(env.APP_ORIGIN+'/api/mp/webhook?data.id='+id,{method:'POST',headers:{'x-request-id':rid,'x-signature':'ts='+ts+',v1='+sig,'content-type':'application/json'},body:JSON.stringify({type,user_id:'test-seller',data:{id},live_mode:true})});
+try{
+ let capturedCheckout,recorded=[],created=false,providerStatus='approved';
+ globalThis.fetch=async(url,opts)=>{const u=new URL(url),resource=u.searchParams.get('resource');
+  if(u.hostname==='api.mercadopago.com'){
+   if(u.pathname==='/preapproval'&&opts.method==='POST'){capturedCheckout=JSON.parse(opts.body);return Response.json({id:providerId,init_point:'https://www.mercadopago.cl/subscriptions/checkout?preapproval_id='+providerId})}
+   if(u.pathname==='/authorized_payments/'+id)return Response.json({payment:{id:paymentId},preapproval_id:providerId});
+   if(u.pathname==='/v1/payments/'+paymentId)return Response.json({id:paymentId,collector_id:'test-seller',currency_id:'CLP',transaction_amount:29990,live_mode:true,status:providerStatus,date_last_updated:new Date().toISOString(),date_approved:providerStatus==='approved'?new Date().toISOString():null,transaction_amount_refunded:0});
+   throw Error('Unexpected mock provider path '+u.pathname);
+  }
+  if(u.pathname==='/auth/v1/user')return Response.json(accountUser);
+  if(resource?.startsWith('academy_members?'))return Response.json([{role:'owner'}]);
+  if(resource?.startsWith('academies?'))return Response.json([{id:aid,created_at:'2000-01-01'}]);
+  if(resource==='crm_subscriptions'&&opts.method==='POST'){created=true;return Response.json([{id:subId}])}
+  if(resource?.startsWith('crm_subscriptions?')&&opts.method==='PATCH')return Response.json([{id:subId}]);
+  if(resource?.startsWith('crm_subscriptions?')&&opts.method==='GET')return Response.json(created?[{id:subId,amount:29990,merchant_id:'test-seller',kind:'platform',provider_id:providerId}]:[]);
+  if(resource==='rpc/crm_record_payment'){recorded.push(JSON.parse(opts.body));return Response.json(null)}
+  throw Error('Unexpected mock resource '+resource);
+ };
+ const checkout=await worker.fetch(new Request(env.APP_ORIGIN+'/api/subscribe',{method:'POST',headers:{origin:env.APP_ORIGIN,'content-type':'application/json',cookie:'sijak_session=mock'},body:JSON.stringify({academy_id:aid,kind:'platform'})}),liveMock);
+ assert.equal(checkout.status,200);assert.equal(capturedCheckout.auto_recurring.transaction_amount,29990);assert.equal(capturedCheckout.auto_recurring.currency_id,'CLP');assert.equal(capturedCheckout.auto_recurring.frequency,1);assert.equal(capturedCheckout.external_reference,subId);
+ assert.equal((await worker.fetch(signedBody('subscription_authorized_payment'),liveMock)).status,200);assert.equal(recorded.at(-1).p_status,'approved');assert.equal(recorded.at(-1).p_live_verified,true);
+ providerStatus='rejected';assert.equal((await worker.fetch(signedBody('subscription_authorized_payment'),liveMock)).status,200);assert.equal(recorded.at(-1).p_status,'rejected');
+}finally{globalThis.fetch=originalFetch}
+console.log('OK: checkout mensual CLP, webhook firmado y pago aprobado/rechazado con proveedor simulado.');
