@@ -174,3 +174,12 @@ vm.runInContext(`uiDetail={key:'grade-edit',id:'student-belt',discipline:'Taekwo
 vm.runInContext(`me.memberships[0].role='instructor';uiDetail={key:'grade-edit',id:'student-belt',discipline:'Taekwon-Do ITF'};render()`,context);assert.match(app.innerHTML,/Guardar graduación/);
 vm.runInContext(`me.memberships[0].role='owner';tab='Más';morePage='academy';uiDetail={key:'belt-catalog-edit',discipline:'Taekwon-Do ITF'};render()`,context);assert.match(app.innerHTML,/name="ranks"/);assert.match(app.innerHTML,/Blanco\s+Azul\s+Negro/);
 console.log('OK: catálogos independientes, grado por disciplina y edición por instructor.');
+
+assert.equal(vm.runInContext("studentAge('2010-12-27','2026-12-26')",context),15);
+assert.equal(vm.runInContext("studentAge('2010-12-26','2026-12-26')",context),16);
+assert.equal(vm.runInContext("studentAge(null,'2026-12-26')",context),null);
+assert.match(vm.runInContext("beltMark('Blanco punta amarilla · 9º Gup')",context),/linear-gradient.*#fff.*#e9bd29/);
+vm.runInContext(`tab='Alumnos';uiDetail=null;dash.crm_students[0].birth_date='2010-01-01';render()`,context);
+assert.match(app.innerHTML,/student-card-title.*Alumno.*años/);assert.match(app.innerHTML,/student-card-grade.*#295bbd.*Azul.*Taekwon-Do ITF/);assert.match(app.innerHTML,/student-card-grade.*#fff.*Blanco/);
+vm.runInContext(`uiDetail={key:'edit-student',id:'student-belt'};render()`,context);assert.match(app.innerHTML,/name="birth_date"[^>]*value="2010-01-01"/);
+console.log('OK: edad automática, tarjeta con graduaciones y cinturones bicolor.');

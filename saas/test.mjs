@@ -161,6 +161,7 @@ try{
   if(res?.startsWith('academy_members?'))return Response.json([{role:membershipRole}]);
   if(res?.startsWith('academies?')&&opts.method==='GET')return Response.json([{id:aid,paid_until:membershipPaid?'2099-01-01':'2000-01-01'}]);
   if(res==='crm_classes'&&opts.method==='POST'){classRows=JSON.parse(opts.body);return Response.json(classRows.map((row,i)=>({...row,id:String(i)})))}
+  if(res==='rpc/crm_student_create_with_birth_date'){patches.push({resource:res,body:JSON.parse(opts.body)});return Response.json({id:rid2})}
   if(opts.method==='PATCH'||res==='rpc/crm_edit_class'){patches.push({resource:res,body:JSON.parse(opts.body)});return Response.json(opts.method==='PATCH'?[{id:rid2}]:{ok:true})}
   throw Error('Unexpected request '+url);
  };
@@ -175,6 +176,10 @@ try{
  assert.equal((await editRequest('students/edit',{academy_id:aid,id:rid2,name:'Alumno nuevo',email:'test@example.invalid'})).status,402);
  membershipPaid=true;
  assert.equal((await editRequest('students/edit',{academy_id:aid,id:rid2,name:'Alumno nuevo',email:'test@example.invalid'})).status,200);assert.match(patches.at(-1).resource,/academy_id=eq\.aaaaaaaa/);
+ assert.equal((await editRequest('students/edit',{academy_id:aid,id:rid2,name:'Alumno nuevo',email:'test@example.invalid',birth_date:'2010-06-20'})).status,200);assert.equal(patches.at(-1).body.birth_date,'2010-06-20');
+ assert.equal((await editRequest('students/edit',{academy_id:aid,id:rid2,name:'Alumno nuevo',email:'test@example.invalid',birth_date:'2010-02-30'})).status,400);
+ assert.equal((await editRequest('students',{academy_id:aid,name:'Alumno nuevo',email:'test@example.invalid',birth_date:'2010-06-20'})).status,201);assert.equal(patches.at(-1).body.p_data.birth_date,'2010-06-20');
+ assert.equal((await editRequest('students',{academy_id:aid,name:'Alumno nuevo',email:'test@example.invalid',birth_date:'2099-01-01'})).status,400);
  assert.equal((await editRequest('plans/edit',{academy_id:aid,id:rid2,name:'Plan nuevo',price:12000,active:false})).status,200);
  assert.equal((await editRequest('classes/edit',{academy_id:aid,id:rid2,name:'Clase nueva',starts_at:'2098-01-01T18:00:00Z',capacity:10})).status,200);assert.equal(patches.at(-1).resource,'rpc/crm_edit_class');
  const occurrences=['2098-01-05T18:00:00.000Z','2098-01-07T18:00:00.000Z','2098-01-12T18:00:00.000Z'];
