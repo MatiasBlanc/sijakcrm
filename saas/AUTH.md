@@ -21,3 +21,9 @@
 - Google: crear cliente OAuth Web exclusivo de SIJAK en Google Cloud, configurar pantalla de consentimiento y su callback autorizado https://<project-ref>.supabase.co/auth/v1/callback. Activar Google en Supabase Auth con ID y secreto del cliente. Solo cuando funcione, configurar GOOGLE_AUTH_ENABLED=true en Pages.
 - La sesión y el verificador PKCE nunca se guardan en localStorage. Los secretos no van en GitHub. Los roles de academia se determinan en la base, nunca por metadatos del perfil.
 - Verificar registro/confirmación, Google, acceso a academia, usuario de otra academia, cancelación, logout, expiración y límites de envío. Los tests de test.mjs simulan el proveedor; no sustituyen validación real.
+
+
+## Revisión operativa
+El alta usa `public.crm_onboarding(text,jsonb)` con el JWT del usuario y RLS/validaciones del RPC, no los antiguos RPC del proxy. El SQL canónico se encuentra en `onboarding-auth.sql`; ya existe en producción. No volver a aplicar esa migración a una base existente.
+La sesión usa cookies HttpOnly Secure SameSite=Lax y el refresh token se rota mediante el endpoint de backend. Las solicitudes de instructor persisten y el propietario puede gestionar invitaciones en Mi academia > Equipo.
+La política de Supabase debe permitir contraseñas de ocho caracteres sin condiciones adicionales. Confirm signup debe incluir {{ .Token }} y {{ .ConfirmationURL }}. Para recuperación y confirmación, usar las plantillas en español y un SMTP propio antes del lanzamiento.

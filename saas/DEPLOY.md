@@ -31,3 +31,8 @@ No se inicia ningún cobro por instalar la app. Precios y cupos salen de la BD, 
 
 ## Identidad de academia y arranque rápido
 Aplicar `academy-logo-bootstrap.sql` después de `referrals.sql`. Antes de publicar el frontend, desplegar la versión actualizada de `db-proxy.ts` conservando el digest del secreto existente. El logo es opcional y optimizado en el navegador (hasta 320 px, máximo 24 KiB de data URL). La consulta inicial `crm_dashboard_bootstrap` solo es ejecutable por service_role; el Worker proporciona el usuario autenticado y la consulta comprueba sus membresías. `/api/health` sigue disponible para diagnóstico, no bloquea la carga inicial.
+
+
+## Cuotas y checkout
+Aplicar `manual-dues.sql` antes de desplegar. Las cuotas manuales no generan transacciones de Mercado Pago ni activan recompensas de referidos. El RPC verifica el usuario, rol, academia y vigencia de membresía, y registra quién crea o confirma cada pago.
+En modo de prueba, un propietario puede abrir el checkout embebido desde Más > Membresía. El servidor valida la cuenta vendedora de prueba de Chile, monto CLP y el correo de comprador de prueba. La suscripción ficticia se cancela al finalizar y no concede acceso real. No activar MP_LIVE_MODE hasta verificar credenciales, firma de webhook y recorrido con un comprador de prueba.

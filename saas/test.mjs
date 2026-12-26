@@ -67,14 +67,15 @@ try{
   const u=new URL(url),resource=u.searchParams.get('resource');
   if(u.pathname==='/auth/v1/user'){if(opts.method==='PUT')passwordChange=JSON.parse(opts.body);return Response.json({id:userId,email:'test@example.com',email_confirmed_at:'2026-12-23',user_metadata:{full_name:'Prueba Demo'}})}
   if(resource?.startsWith('academies?'))return Response.json([]);
-  if(resource==='rpc/crm_create_academy_onboarding'){created=JSON.parse(opts.body);return Response.json(academyId)}
-  if(resource==='rpc/crm_join_academy'){joined=JSON.parse(opts.body);return Response.json(academyId)}
-  if(resource==='rpc/crm_request_academy_access'){requested=JSON.parse(opts.body);return Response.json('33333333-3333-4333-8333-333333333333')}
+  if(u.pathname==='/rest/v1/rpc/crm_onboarding'){assert.equal(opts.headers.Authorization,'Bearer mock');const b=JSON.parse(opts.body);if(b.p_action==='owner'){created=b;return Response.json({id:academyId})}if(b.p_action==='join'){joined=b;return Response.json({id:academyId})}if(b.p_action==='request'){requested=b;return Response.json({status:'pending'})}if(b.p_action==='generate')return Response.json({code:'a'.repeat(32)})}
+  if(u.pathname==='/rest/v1/rpc/crm_dues'){assert.equal(opts.headers.Authorization,'Bearer mock');return Response.json({id:academyId})}
   throw Error('unexpected request '+url)
  };
- const owner=await withSession('onboarding/academy',{name:'Academia Demo',city:'La Serena',contact_phone:'123'});assert.equal(owner.status,201);const ownerBody=await owner.json();assert.equal(ownerBody.id,academyId);assert.match(ownerBody.invite_code,/^[A-F0-9]{16}$/);assert.equal(created.p_user,userId);assert.equal(created.p_name,'Academia Demo');assert.equal(created.p_city,'La Serena');assert.equal(created.p_phone,'123');assert.match(created.p_invite_hash,/^[a-f0-9]{64}$/);
- const member=await withSession('onboarding/join',{code:ownerBody.invite_code});assert.equal(member.status,200);assert.equal((await member.json()).id,academyId);assert.equal(joined.p_user,userId);assert.match(joined.p_code_hash,/^[a-f0-9]{64}$/);assert.equal(joined.p_code_hash,created.p_invite_hash);
- const access=await withSession('onboarding/request',{academy_name:'Academia Demo',phone:''});assert.equal(access.status,201);assert.deepEqual(await access.json(),{status:'pending'});assert.equal(requested.p_full_name,'Prueba Demo');assert.equal(requested.p_email,'test@example.com');assert.equal(requested.p_academy_name,'Academia Demo');
+ const owner=await withSession('onboarding/academy',{name:'Academia Demo',city:'La Serena',contact_phone:'123'});assert.equal(owner.status,201);assert.equal((await owner.json()).id,academyId);assert.deepEqual(created.p_data,{name:'Academia Demo',city:'La Serena',phone:'123',referral_code:''});
+ const invite=await withSession('onboarding/team',{academy_id:academyId,action:'generate'});const {code}=await invite.json();assert.match(code,/^[a-f0-9]{32}$/);
+ const member=await withSession('onboarding/join',{code});assert.equal(member.status,200);assert.equal((await member.json()).id,academyId);assert.equal(joined.p_data.code,code);
+ const access=await withSession('onboarding/request',{academy_name:'Academia Demo',phone:''});assert.equal(access.status,201);assert.deepEqual(await access.json(),{status:'pending'});assert.equal(requested.p_data.name,'Academia Demo');
+ const due=await withSession('dues',{academy_id:academyId,action:'create',student_id:userId,amount:30000,due_on:'2027-01-04'});assert.equal(due.status,200);
  const changed=await withSession('auth/password',{password:'Nueva1!abc'});assert.equal(changed.status,200);assert.deepEqual(passwordChange,{password:'Nueva1!abc'});
 }finally{globalThis.fetch=originalFetch}
 console.log('OK: alta transaccional, códigos hash, unión como instructor, solicitud pendiente y cambio de contraseña.');
@@ -104,14 +105,14 @@ console.log('OK: errores de autenticación comprensibles y sin detalles sensible
 try {
  let called=0;
  globalThis.fetch=async()=>{called++;return Response.json({id:'fake'})};
- for(const password of ['Ab1!','password1!','PASSWORD1!','Password!','Password1','Password1 ']){
+ for(const password of ['Ab1!','1234567','', 'x'.repeat(129)]){
   assert.equal((await signup({...registration,password})).status,400);
  }
  assert.equal(called,0);
  assert.equal((await signup({...registration,password:'Prueba1!'})).status,200);
  assert.equal(called,1);
 }finally{globalThis.fetch=originalFetch}
-console.log('OK: cinco criterios de contraseña exigidos por el backend y mínimo de ocho caracteres.');
+console.log('OK: mínimo de ocho caracteres y límite máximo.');
 try {
  const userId='11111111-1111-4111-8111-111111111111',academyId='22222222-2222-4222-8222-222222222222';
  let captured;
@@ -293,7 +294,7 @@ try{
  assert.equal((await post('membership/checkout',embedEnv,body)).status,409);assert.equal(providerCalls,1);
  const testBody={...body,access_code:'demo-access',request_id:subId};
  assert.equal((await post('membership/test-checkout',embedEnv,testBody)).status,503);
- assert.equal((await post('membership/test-checkout',testEnv,{...testBody,access_code:'wrong'})).status,403);
+ assert.equal((await post('membership/test-checkout',testEnv,{...testBody,academy_id:undefined,access_code:'wrong'})).status,403);
  sellerTags=[];assert.equal((await post('membership/test-checkout',testEnv,testBody)).status,409);assert.equal(providerCalls,2);sellerTags=['test_user'];
  const sample=await post('membership/test-checkout',testEnv,testBody);assert.equal(sample.status,200);assert.deepEqual(await sample.json(),{test:true,status:'authorized',cancelled:true});assert.equal(cancelled,true);assert.equal(writes,2);
  const flexible={...testEnv,MP_TEST_BUYER_EMAIL:undefined};
@@ -303,3 +304,4 @@ try{
  assert.equal((await post('membership/test-checkout',flexible,testBody)).status,200);assert.equal(writes,2);
 }finally{globalThis.fetch=originalFetch}
 console.log('OK: checkout embebido, consentimiento, precio de servidor, acceso por rol, duplicados, aislamiento de prueba y cancelación simulada.');
+
