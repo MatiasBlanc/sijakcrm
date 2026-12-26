@@ -77,16 +77,24 @@ async function subscription(e,u,a,b){requireLive(e);let kind=b.kind;if(!["platfo
  if(!v.id)fail(502,"Suscripción sin identificador");const url=checkoutURL(v.init_point);await update(e,"crm_subscriptions",{id:eq(s.id)},{provider_id:String(v.id),checkout_url:url,status:"pending"});return {url}}
 // First-party checkout: sensitive card fields are hosted by Mercado Pago; only a one-use token reaches this API.
 const embeddedReady=e=>billingReady(e)&&Boolean(e.MP_PLATFORM_PUBLIC_KEY);
+export const membershipPlans=e=>[
+ {id:'dojo',name:'Dojo',price:Number(e.SAAS_PRICE_CLP)||29990,students:100},
+ {id:'academia',name:'Academia',price:Number(e.SAAS_ACADEMY_PRICE_CLP)||44990,students:200}
+];
+function membershipPlan(e,id='dojo'){const plan=membershipPlans(e).find(p=>p.id===id);if(!plan)fail(400,'Plan de membresía inválido');positive(plan.price,10000000);return plan}
+async function managedPlatform(e,a){if(!embeddedReady(e))fail(503,'Facturación aún no disponible');const s=await one(e,'crm_subscriptions',{academy_id:eq(a.id),kind:eq('platform'),status:'in.(authorized,paused,pending)'});if(!s?.provider_id||s.merchant_id!==e.MP_PLATFORM_SELLER_ID)fail(409,'No hay una suscripción para gestionar');return s}
+async function replaceMembershipCard(e,a,b){const s=await managedPlatform(e,a),card=cardConsent(b);const v=await mp(e.MP_PLATFORM_ACCESS_TOKEN,'/preapproval/'+encodeURIComponent(s.provider_id),'PUT',{card_token_id:card});if(String(v.id)!==s.provider_id||String(v.collector_id)!==s.merchant_id||String(v.external_reference)!==s.id||Number(v.auto_recurring?.transaction_amount)!==s.amount||v.auto_recurring?.currency_id!=='CLP')fail(502,'Mercado Pago no confirmó el cambio de tarjeta');return {status:v.status,updated:true}}
+
 const testCheckoutReady=e=>e.MP_TEST_MODE==='true'&&e.MP_LIVE_MODE!=='true'&&Boolean(e.MP_PLATFORM_PUBLIC_KEY&&e.MP_PLATFORM_ACCESS_TOKEN&&e.MP_PLATFORM_SELLER_ID&&e.MP_TEST_ACCESS_CODE&&Number(e.SAAS_PRICE_CLP)>0);
 function cardConsent(b){if(b.consent!==true)fail(400,'Debes autorizar la suscripción mensual.');if(typeof b.card_token_id!=='string'||!(/^[A-Za-z0-9_-]{16,200}$/).test(b.card_token_id))fail(400,'Token de tarjeta inválido.');return b.card_token_id}
 async function embeddedSubscription(e,u,a,b){
  if(!embeddedReady(e))fail(503,'Facturación aún no disponible');
  if(Date.parse(trialUntil(a))>Date.now())fail(409,'Tu prueba gratuita sigue vigente');
  if(Date.parse(a.paid_until)>Date.now())fail(409,'Tu membresía está vigente');
- const card=cardConsent(b),amount=positive(Number(e.SAAS_PRICE_CLP),10000000),payer=email(b.payer_email||u.email),merchant=e.MP_PLATFORM_SELLER_ID;
+ const plan=membershipPlan(e,b.membership_plan),card=cardConsent(b),amount=plan.price,payer=email(b.payer_email||u.email),merchant=e.MP_PLATFORM_SELLER_ID;
  if(await one(e,'crm_subscriptions',{academy_id:eq(a.id),kind:eq('platform'),status:'not.in.(cancelled,failed)'}))fail(409,'Ya existe una suscripción o solicitud. Revisa su estado antes de continuar.');
  const rows=await sb(e,'crm_subscriptions','POST',{academy_id:a.id,kind:'platform',student_id:null,plan_id:null,payer_email:payer,amount,merchant_id:merchant}),s=rows[0];
- const v=await mp(e.MP_PLATFORM_ACCESS_TOKEN,'/preapproval','POST',{reason:'SIJAK CRM mensual',external_reference:s.id,payer_email:payer,card_token_id:card,auto_recurring:{frequency:1,frequency_type:'months',transaction_amount:amount,currency_id:'CLP'},back_url:base(e)+'/?payment=return',status:'authorized'},s.id);
+ const v=await mp(e.MP_PLATFORM_ACCESS_TOKEN,'/preapproval','POST',{reason:'SIJAK CRM '+plan.name,external_reference:s.id,payer_email:payer,card_token_id:card,auto_recurring:{frequency:1,frequency_type:'months',transaction_amount:amount,currency_id:'CLP'},back_url:base(e)+'/?payment=return',status:'authorized'},s.id);
  if(!v.id||String(v.collector_id)!==merchant||String(v.external_reference)!==s.id||Number(v.auto_recurring?.transaction_amount)!==amount||v.auto_recurring?.currency_id!=='CLP'||!['authorized','pending'].includes(v.status))fail(502,'No se pudo verificar la suscripción. Consulta su estado antes de reintentar.');
  await update(e,'crm_subscriptions',{id:eq(s.id)},{provider_id:String(v.id),status:v.status});
  return {status:v.status}; // Access is granted ONLY by the existing verified payment webhook.
@@ -107,7 +115,7 @@ async function testEmbeddedSubscription(e,b,authorized=false){
  const payer=email(b.payer_email);if(e.MP_TEST_BUYER_EMAIL?payer!==email(e.MP_TEST_BUYER_EMAIL):!payer.endsWith('@testuser.com'))fail(403,'Usa el correo de una cuenta compradora de prueba de Mercado Pago.');
  const card=cardConsent(b);if(!uuid(b.request_id))fail(400,'Solicitud inválida');
  await verifiedTestSeller(e);
- const amount=positive(Number(e.SAAS_PRICE_CLP),10000000);
+ const amount=membershipPlan(e,b.membership_plan).price;
  const v=await mp(e.MP_PLATFORM_ACCESS_TOKEN,'/preapproval','POST',{reason:'SIJAK CRM prueba',external_reference:b.request_id,payer_email:payer,card_token_id:card,auto_recurring:{frequency:1,frequency_type:'months',transaction_amount:amount,currency_id:'CLP'},back_url:base(e)+'/?checkout_test=1',status:'authorized'},b.request_id);
  if(!v.id||String(v.collector_id)!==e.MP_PLATFORM_SELLER_ID||String(v.external_reference)!==b.request_id||Number(v.auto_recurring?.transaction_amount)!==amount||v.auto_recurring?.currency_id!=='CLP')fail(502,'No se pudo verificar el resultado de prueba.');
  const cancelled=await mp(e.MP_PLATFORM_ACCESS_TOKEN,'/preapproval/'+encodeURIComponent(v.id),'PUT',{status:'cancelled'});
@@ -163,7 +171,7 @@ async function patchOne(e,t,params,data){const rows=await update(e,t,params,data
 async function route(e,r){const u=new URL(r.url),path=u.pathname,m=r.method;
  if(!path.startsWith("/api/"))return e.ASSETS.fetch(r);
  if(path==="/api/health"){const configured=!!(e.SUPABASE_URL&&e.SUPABASE_PUBLISHABLE_KEY&&(e.SUPABASE_SERVICE_ROLE_KEY||e.SUPABASE_PROXY_URL&&e.SUPABASE_PROXY_SECRET));let database=false;if(configured)try{await sb(e,"academies?select=id&limit=0");database=true}catch{}return json({service:"sijakCRM",configured,database,google:e.GOOGLE_AUTH_ENABLED==="true",billing:billingReady(e),merchantBilling:merchantReady(e)});}
- if(path==='/api/membership/test-checkout'&&m==='GET'){if(!testCheckoutReady(e))fail(503,'Prueba de facturación no configurada');await verifiedTestSeller(e);return json({public_key:e.MP_PLATFORM_PUBLIC_KEY,price:Number(e.SAAS_PRICE_CLP),payer_email:await testBuyerHint(e),test:true})}
+ if(path==='/api/membership/test-checkout'&&m==='GET'){if(!testCheckoutReady(e))fail(503,'Prueba de facturación no configurada');await verifiedTestSeller(e);return json({public_key:e.MP_PLATFORM_PUBLIC_KEY,price:membershipPlan(e,u.searchParams.get('plan')||'dojo').price,payer_email:await testBuyerHint(e),test:true})}
  if(path==='/api/membership/test-checkout'&&m==='POST'){if(r.headers.get('origin')!==base(e))fail(403,'Origen inválido');const b=await reqBody(r);let authorized=false;if(b.academy_id&&getToken(r)){const user=await getUser(e,r);await tenant(e,user,b.academy_id,true);authorized=true}return json(await testEmbeddedSubscription(e,b,authorized))}
  if(path==="/api/mp/webhook"&&m==="POST")return webhook(e,r);
  if(path==="/api/mp/callback"&&m==="GET"){requireLive(e);const user=await getUser(e,r);const state=text(u.searchParams.get("state"),100),code=text(u.searchParams.get("code"),300);const row=await one(e,"crm_oauth_states",{state:eq(state),user_id:eq(user.id)});if(!row||Date.parse(row.expires_at)<Date.now())fail(400,"Autorización expirada");await tenant(e,user,row.academy_id,true,true);const deleted=await sb(e,filter("crm_oauth_states",{state:eq(state),user_id:eq(user.id)}),"DELETE");if(!deleted?.length)fail(400,"Autorización ya utilizada");const t=await oauth(e,{grant_type:"authorization_code",code,redirect_uri:base(e)+"/api/mp/callback"});if(!t.access_token||!t.refresh_token||!t.user_id)fail(502,"Autorización incompleta");const merchant=String(t.user_id);if(merchant===e.MP_PLATFORM_SELLER_ID)fail(409,"Usa una cuenta de academia distinta");const prior=await one(e,"crm_mp_connections",{academy_id:eq(row.academy_id)});if(prior&&prior.merchant_id!==merchant)fail(409,"No se permite cambiar una cuenta con cobros existentes");await sb(e,"crm_mp_connections?on_conflict=academy_id","POST",{academy_id:row.academy_id,merchant_id:merchant,encrypted_tokens:await seal(e,{access_token:t.access_token,refresh_token:t.refresh_token}),expires_at:new Date(Date.now()+t.expires_in*1000).toISOString()},{Prefer:"resolution=merge-duplicates,return=representation"});return Response.redirect(base(e)+"/?mp=connected",303)}
@@ -188,7 +196,7 @@ async function route(e,r){const u=new URL(r.url),path=u.pathname,m=r.method;
   const authMs=Date.now()-started,dbStarted=Date.now(),requested=u.searchParams.get("academy");
   const data=await sb(e,"rpc/crm_dashboard_bootstrap","POST",{p_user:user.id,p_academy:uuid(requested)?requested:null});
   const dashboard=data.dashboard?{...data.dashboard,academy:{...data.dashboard.academy,trial_until:trialUntil(data.dashboard.academy)}}:null;
-  return json({...featureFlags,me:{email:user.email,profile:profileView(user),memberships:data.memberships,price:Number(e.SAAS_PRICE_CLP)||null},dashboard},200,{"Server-Timing":"auth;dur="+authMs+", db;dur="+(Date.now()-dbStarted)})
+  return json({...featureFlags,me:{email:user.email,profile:profileView(user),memberships:data.memberships,price:Number(e.SAAS_PRICE_CLP)||null,membershipPlans:membershipPlans(e)},dashboard},200,{"Server-Timing":"auth;dur="+authMs+", db;dur="+(Date.now()-dbStarted)})
  }
  const user=await getUser(e,r);
  if(path==="/api/auth/password"&&m==="POST"){const b=await reqBody(r);if(!strongPassword(b.password))fail(400,"La contraseña debe tener al menos 8 caracteres.");await auth(e,"user","PUT",{password:b.password},getToken(r));return json({ok:true})}
@@ -212,7 +220,9 @@ async function route(e,r){const u=new URL(r.url),path=u.pathname,m=r.method;
  if(path==="/api/referrals/code"&&m==="POST"){if(!uuid(b.student_id))fail(400,"Alumno inválido");return json(await referrals(e,"code",user.id,{academy_id:a.id,student_id:b.student_id}))}
  if(path==="/api/referrals/reject"&&m==="POST"){if(!uuid(b.lead_id))fail(400,"Solicitud inválida");return json(await referrals(e,"reject",user.id,{academy_id:a.id,lead_id:b.lead_id}))}
  if(path==="/api/dashboard"&&m==="GET"){let tables=["crm_students","crm_plans","crm_classes","crm_bookings","crm_subscriptions","crm_payments"];let [data,connection]=await Promise.all([Promise.all(tables.map(t=>dbGet(e,t,{academy_id:eq(a.id),limit:"1000"}))),one(e,"crm_mp_connections",{academy_id:eq(a.id),select:"academy_id"})]);return json({academy:{...a,trial_until:trialUntil(a)},...Object.fromEntries(tables.map((t,i)=>[t,data[i]])),connected:!!connection})}
- if(path==='/api/membership/checkout'&&m==='GET'){await tenant(e,user,a.id,true);if(!embeddedReady(e))fail(503,'Facturación aún no disponible');if(hasAccess(a))fail(409,'Tu acceso sigue vigente');if(await one(e,'crm_subscriptions',{academy_id:eq(a.id),kind:eq('platform'),status:'not.in.(cancelled,failed)'}))fail(409,'Ya existe una suscripción o solicitud. Revisa su estado.');return json({public_key:e.MP_PLATFORM_PUBLIC_KEY,price:Number(e.SAAS_PRICE_CLP),payer_email:user.email})}
+ if(path==='/api/membership/checkout'&&m==='GET'){await tenant(e,user,a.id,true);if(!embeddedReady(e))fail(503,'Facturación aún no disponible');if(hasAccess(a))fail(409,'Tu acceso sigue vigente');if(await one(e,'crm_subscriptions',{academy_id:eq(a.id),kind:eq('platform'),status:'not.in.(cancelled,failed)'}))fail(409,'Ya existe una suscripción o solicitud. Revisa su estado.');return json({public_key:e.MP_PLATFORM_PUBLIC_KEY,price:membershipPlan(e,u.searchParams.get('plan')||'dojo').price,payer_email:user.email})}
+ if(path==='/api/membership/card'&&m==='GET'){await tenant(e,user,a.id,true);const s=await managedPlatform(e,a);return json({public_key:e.MP_PLATFORM_PUBLIC_KEY,price:s.amount,payer_email:s.payer_email})}
+ if(path==='/api/membership/card'&&m==='POST')return json(await replaceMembershipCard(e,a,b));
  if(path==='/api/membership/checkout'&&m==='POST')return json(await embeddedSubscription(e,user,a,b));
  if(path==="/api/subscribe"&&m==="POST")return json(await subscription(e,user,a,b));
  if(path==="/api/cancel"&&m==="POST"){requireLive(e);if(!uuid(b.subscription_id))fail(400,"Suscripción inválida");const s=await one(e,"crm_subscriptions",{academy_id:eq(a.id),id:eq(b.subscription_id)});if(!s?.provider_id)fail(409,"No hay suscripción confirmada");const v=await mp(await tokenFor(e,s),"/preapproval/"+encodeURIComponent(s.provider_id),"PUT",{status:"cancelled"});if(v.status!=="cancelled")fail(502,"Cancelación no confirmada");await update(e,"crm_subscriptions",{id:eq(s.id)},{status:"cancelled"});return json({ok:true})}

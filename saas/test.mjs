@@ -273,13 +273,13 @@ try{
  const embedEnv={...liveMock,MP_PLATFORM_PUBLIC_KEY:'app-public'};
  const testEnv={...embedEnv,MP_LIVE_MODE:'false',MP_TEST_MODE:'true',MP_TEST_BUYER_EMAIL:'buyer@testuser.com',MP_TEST_ACCESS_CODE:'demo-access'};
  globalThis.fetch=async(url,opts)=>{const u=new URL(url),resource=u.searchParams.get('resource');
-  if(u.hostname==='api.mercadopago.com'){providerCalls++;if(u.pathname==='/users/me')return Response.json({id:'test-seller',site_id:'MLC',tags:sellerTags});if(u.pathname==='/preapproval'&&opts.method==='POST'){bodySent=JSON.parse(opts.body);return Response.json({id:providerId,collector_id:'test-seller',external_reference:bodySent.external_reference,auto_recurring:bodySent.auto_recurring,status:'authorized'})}if(u.pathname==='/preapproval/'+providerId&&opts.method==='PUT'){cancelled=true;return Response.json({status:'cancelled'})}throw Error('unexpected provider URL')}
+  if(u.hostname==='api.mercadopago.com'){providerCalls++;if(u.pathname==='/users/me')return Response.json({id:'test-seller',site_id:'MLC',tags:sellerTags});if(u.pathname==='/preapproval'&&opts.method==='POST'){bodySent=JSON.parse(opts.body);return Response.json({id:providerId,collector_id:'test-seller',external_reference:bodySent.external_reference,auto_recurring:bodySent.auto_recurring,status:'authorized'})}if(u.pathname==='/preapproval/'+providerId&&opts.method==='PUT'){const body=JSON.parse(opts.body);if(body.card_token_id)return Response.json({id:providerId,collector_id:'test-seller',external_reference:subId,auto_recurring:{transaction_amount:29990,currency_id:'CLP'},status:'authorized'});cancelled=true;return Response.json({status:'cancelled'})}throw Error('unexpected provider URL')}
   if(u.pathname==='/auth/v1/user')return Response.json(accountUser);
   if(resource?.startsWith('academy_members?'))return Response.json([{role}]);
   if(resource?.startsWith('academies?'))return Response.json([{id:aid,created_at:createdAt}]);
   if(resource==='crm_subscriptions'&&opts.method==='POST'){writes++;created=true;return Response.json([{id:subId}])}
   if(resource?.startsWith('crm_subscriptions?')&&opts.method==='PATCH'){writes++;return Response.json([{id:subId}])}
-  if(resource?.startsWith('crm_subscriptions?'))return Response.json(created?[{id:subId}]:[]);
+  if(resource?.startsWith('crm_subscriptions?'))return Response.json(created?[{id:subId,provider_id:providerId,merchant_id:'test-seller',amount:29990,status:'authorized',payer_email:'buyer@testuser.com'}]:[]);
   throw Error('unexpected database resource')
  };
  const body={academy_id:aid,card_token_id:'a'.repeat(32),payer_email:'buyer@testuser.com',consent:true};
@@ -302,6 +302,14 @@ try{
  const preflight=await worker.fetch(new Request(env.APP_ORIGIN+'/api/membership/test-checkout'),flexible);assert.equal(preflight.status,200);const publicSettings=await preflight.json();assert.equal(publicSettings.test,true);assert.equal(publicSettings.price,29990);assert.equal(publicSettings.access_token,undefined);
  sellerTags=[];assert.equal((await worker.fetch(new Request(env.APP_ORIGIN+'/api/membership/test-checkout'),flexible)).status,409);sellerTags=['test_user'];
  assert.equal((await post('membership/test-checkout',flexible,testBody)).status,200);assert.equal(writes,2);
+ const academyConfig=await worker.fetch(new Request(env.APP_ORIGIN+'/api/membership/test-checkout?plan=academia'),testEnv);assert.equal((await academyConfig.json()).price,44990);
+ assert.equal((await post('membership/test-checkout',testEnv,{...testBody,membership_plan:'academia',amount:1})).status,200);assert.equal(bodySent.auto_recurring.transaction_amount,44990);
+ assert.equal((await post('membership/test-checkout',testEnv,{...testBody,membership_plan:'unknown'})).status,400);
+ role='member';assert.equal((await post('membership/card',embedEnv,body)).status,403);role='owner';
+ assert.equal((await post('membership/card',mockBilling,body)).status,503);
+ assert.equal((await post('membership/card',embedEnv,{...body,consent:false})).status,400);
+ const cardChange=await post('membership/card',embedEnv,body);assert.equal(cardChange.status,200);assert.deepEqual(await cardChange.json(),{status:'authorized',updated:true});assert.equal(writes,2);
+
 }finally{globalThis.fetch=originalFetch}
 console.log('OK: checkout embebido, consentimiento, precio de servidor, acceso por rol, duplicados, aislamiento de prueba y cancelación simulada.');
 
