@@ -120,3 +120,26 @@ vm.runInContext('forgotPasswordUI()',context);assert.match(app.innerHTML,/Enviar
 vm.runInContext('newPasswordUI()',context);assert.match(app.innerHTML,/Guardar contraseña/);
 const authCss=vm.runInContext('authStyle.textContent',context);assert.match(authCss,/min-height:100svh/);assert.match(authCss,/font-size:16px/);assert.match(authCss,/rgba\(17,24,39/);
 console.log("OK: auth mobile-first, tres pasos de registro, OTP de seis casillas y recuperación.");
+
+
+// Password managers sometimes fill .value without firing an input event.
+assert.match(vm.runInContext('renderLogin()',context),/autocomplete="username"/);
+assert.match(vm.runInContext('renderLogin()',context),/novalidate/);
+assert.match(vm.runInContext('renderLogin()',context),/<button class="submit" type="submit">Ingresar<\/button>/);
+context.autofilled={elements:{email:{value:'  prueba@example.cl  '},password:{value:'clave-ficticia'}}};
+assert.equal(vm.runInContext('loginCredentials(autofilled).email',context),'prueba@example.cl');
+assert.equal(vm.runInContext('loginCredentials(autofilled).password',context),'clave-ficticia');
+context.autofilled.elements.password.value='';
+assert.throws(()=>vm.runInContext('loginCredentials(autofilled)',context),/contraseña/);
+context.AbortController=AbortController;
+context.setTimeout=fn=>{queueMicrotask(fn);return 1};
+context.clearTimeout=()=>{};
+context.fetch=(_url,opts)=>new Promise((resolve,reject)=>opts.signal.addEventListener('abort',()=>reject(new Error('aborted')),{once:true}));
+await assert.rejects(vm.runInContext('authFetch("login",{})',context),/tardó demasiado/);
+context.setTimeout=()=>1;
+context.fetch=()=>Promise.reject(new Error('offline'));
+await assert.rejects(vm.runInContext('authFetch("login",{})',context),/Revisa tu internet/);
+context.setTimeout=()=>1;
+context.fetch=async()=>({ok:true,status:200,text:async()=>'{"ok":true}'});
+assert.equal((await (await vm.runInContext('authFetch("login",{})',context)).json()).ok,true);
+console.log('OK: autocompletado sin eventos de teclado, timeout y reconexión de login.');
