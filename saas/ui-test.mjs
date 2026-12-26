@@ -166,3 +166,11 @@ vm.runInContext('morePage="cards";render()',context);assert.match(app.innerHTML,
 vm.runInContext('dash.crm_payments=[{subscription_id:"sub",amount:15000,status:"approved",approved_at:"2026-12-25"}];morePage="billingHistory";render()',context);assert.match(app.innerHTML,/Pagado/);assert.doesNotMatch(app.innerHTML,/Aún no hay pagos/);
 vm.runInContext('morePage="plans";render()',context);assert.match(app.innerHTML,/data-action="switch-membership"/);assert.match(app.innerHTML,/Plan actual/);
 vm.runInContext('me.memberships[0].role="member";render()',context);assert.doesNotMatch(app.innerHTML,/data-action="switch-membership"/);
+
+// Graduation management: separate ranks, academy catalog, instructor rights.
+vm.runInContext(`me.memberships[0].role='owner';dash.academy.disciplines=['Taekwon-Do ITF','Jiu-jitsu brasileño (BJJ)'];dash.academy.belt_catalogs={'Taekwon-Do ITF':['Blanco','Azul','Negro']};dash.crm_students=[{id:'student-belt',name:'Alumno',email:'test@example.invalid',belt_grades:{'Taekwon-Do ITF':'Azul','Jiu-jitsu brasileño (BJJ)':'Blanco'}}];tab='Alumnos';uiDetail={key:'student-detail',id:'student-belt'};render()`,context);
+assert.match(app.innerHTML,/Cinturones y grados/);assert.match(app.innerHTML,/Taekwon-Do ITF/);assert.match(app.innerHTML,/Azul/);assert.match(app.innerHTML,/Jiu-jitsu brasileño/);assert.match(app.innerHTML,/Blanco/);
+vm.runInContext(`uiDetail={key:'grade-edit',id:'student-belt',discipline:'Taekwon-Do ITF'};render()`,context);assert.match(app.innerHTML,/data-form="graduations"/);assert.match(app.innerHTML,/value="Azul" selected/);
+vm.runInContext(`me.memberships[0].role='instructor';uiDetail={key:'grade-edit',id:'student-belt',discipline:'Taekwon-Do ITF'};render()`,context);assert.match(app.innerHTML,/Guardar graduación/);
+vm.runInContext(`me.memberships[0].role='owner';tab='Más';morePage='academy';uiDetail={key:'belt-catalog-edit',discipline:'Taekwon-Do ITF'};render()`,context);assert.match(app.innerHTML,/name="ranks"/);assert.match(app.innerHTML,/Blanco\s+Azul\s+Negro/);
+console.log('OK: catálogos independientes, grado por disciplina y edición por instructor.');
