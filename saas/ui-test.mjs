@@ -65,6 +65,20 @@ vm.runInContext('dash.academy.paid_until="2099-01-01";agendaDay="2027-01-07";age
 assert.match(app.innerHTML,/ui-agenda-empty/);assert.match(app.innerHTML,/No hay clases programadas para este jueves/);assert.doesNotMatch(app.innerHTML,/\+ Agendar clase/);assert.match(app.innerHTML,/class="ui-add ui-agenda-fab"/);
 vm.runInContext('agendaDay="2027-01-05";agendaMode="Semana";dash.crm_classes=[{id:"class-a",name:"Karate",starts_at:"2027-01-05T18:00:00-03:00",capacity:12}];render()',context);
 assert.match(app.innerHTML,/>Mar</);assert.match(app.innerHTML,/>Mié</);assert.match(app.innerHTML,/ui-week-dot has-classes/);assert.match(app.innerHTML,/data-ui="today"/);
+// Weekly view must include every date in the selected week, even when the selected day is empty.
+vm.runInContext(`agendaDay="2026-12-29";agendaMode="Semana";dash.crm_classes=[
+ {id:"prior",name:"Fuera de semana anterior",starts_at:"2026-12-28T01:00:00Z",capacity:12},
+ {id:"monday-late",name:"Juvenil y adulto",starts_at:"2026-12-29T01:00:00Z",capacity:20},
+ {id:"monday-early",name:"Infantil",starts_at:"2026-12-28T18:00:00-03:00",capacity:12},
+ {id:"sunday",name:"Clase de enero",starts_at:"2027-01-03T18:00:00-03:00",capacity:12},
+ {id:"next",name:"Fuera de semana siguiente",starts_at:"2027-01-04T18:00:00-03:00",capacity:12}
+];render()`,context);
+assert.match(app.innerHTML,/lunes, 28 de diciembre/);assert.match(app.innerHTML,/Juvenil y adulto/);assert.match(app.innerHTML,/domingo, 3 de enero/);assert.match(app.innerHTML,/Clase de enero/);
+assert.match(app.innerHTML,/martes, 29 de diciembre/);assert.match(app.innerHTML,/Sin clases este día/);assert.doesNotMatch(app.innerHTML,/No hay clases programadas esta semana|Fuera de semana/);
+assert.ok(app.innerHTML.indexOf('Infantil')<app.innerHTML.indexOf('Juvenil y adulto'));
+vm.runInContext('agendaDay="2027-01-03";render()',context);assert.match(app.innerHTML,/Juvenil y adulto/);assert.match(app.innerHTML,/Clase de enero/);assert.doesNotMatch(app.innerHTML,/Sin clases este día/);
+vm.runInContext('agendaMode="Mes";render()',context);assert.match(app.innerHTML,/Clase de enero/);assert.match(app.innerHTML,/Fuera de semana siguiente/);assert.doesNotMatch(app.innerHTML,/Juvenil y adulto/);
+vm.runInContext('agendaMode="Semana";agendaDay="2027-01-07";dash.crm_classes=[];render()',context);assert.match(app.innerHTML,/No hay clases programadas esta semana/);
 vm.runInContext('tab="Más";morePage=null;render()',context);
 assert.doesNotMatch(app.innerHTML,/ui-academy-profile|<h2>|<form|<input/);
 vm.runInContext('morePage="invites";render()',context);
