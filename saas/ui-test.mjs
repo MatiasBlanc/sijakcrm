@@ -187,3 +187,21 @@ console.log('OK: edad automática, tarjeta con graduaciones y cinturones bicolor
 vm.runInContext(`tab="Finanzas";uiDetail=null;financeMonth=monthShift(uiDay(Date.now()).slice(0,7),-1);dash.dues.push({id:"old",student_id:"s1",status:"pending",amount:12345,due_on:financeMonth+"-01"});render()`,context);
 assert.match(app.innerHTML,/data-id="old"/);assert.doesNotMatch(app.innerHTML,/data-id="paid"/);assert.match(app.innerHTML,/finance-ring/);
 vm.runInContext('financeMonth="";uiDetail={key:"assign-plan"};render()',context);assert.match(app.innerHTML,/data-form="monthly-billing"/);assert.match(app.innerHTML,/Primer vencimiento/);
+
+// Bulk actions: payment selection, preview and import parsing.
+vm.runInContext('tab="Finanzas";financeMonth="";uiDetail={key:"bulk-pay"};render()',context);
+assert.match(app.innerHTML,/data-form="bulk-pay"/);
+assert.match(app.innerHTML,/data-bulk-all/);
+assert.match(app.innerHTML,/name="due_ids"/);
+assert.match(app.innerHTML,/button class="submit" disabled/);
+vm.runInContext('tab="Alumnos";uiDetail={key:"student-add-menu"};render()',context);
+assert.match(app.innerHTML,/data-ui="new-student"/);assert.match(app.innerHTML,/data-ui="import-students"/);
+vm.runInContext('uiDetail={key:"import-students"};render()',context);
+assert.match(app.innerHTML,/student-import-file/);assert.match(app.innerHTML,/Descargar plantilla CSV/);
+const parsed=JSON.parse(vm.runInContext('JSON.stringify(parseStudentImport("Nombre y apellido;Correo;Teléfono;Fecha de nacimiento\\r\\n\\"Pérez, Ana\\";ANA@example.invalid;+56912345678;08/11/2007","2026-12-26"))',context));
+assert.equal(parsed.students[0].name,'Pérez, Ana');assert.equal(parsed.students[0].email,'ana@example.invalid');assert.equal(parsed.students[0].birth_date,'2007-11-08');assert.equal(parsed.errors.length,0);
+const tsv=JSON.parse(vm.runInContext('JSON.stringify(parseStudentImport("Nombre\\tApellido\\tCorreo\\nAna\\tPérez\\tana@example.invalid","2026-12-26"))',context));
+assert.equal(tsv.students[0].name,'Ana Pérez');
+const broken=JSON.parse(vm.runInContext('JSON.stringify(parseStudentImport("Nombre;Correo;Nacimiento\\nAna;mal;31/02/2020","2026-12-26"))',context));
+assert.equal(broken.errors.length,1);assert.equal(broken.students.length,0);
+console.log('OK: bulk payment screen, student menu, CSV/TSV and invalid records.');
