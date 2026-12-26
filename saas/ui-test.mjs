@@ -75,7 +75,9 @@ vm.runInContext('billingEnabled=true;morePage="plans";render()',context);
 assert.equal((app.innerHTML.match(/data-action="subscribe-platform"/g)||[]).length,2);assert.match(app.innerHTML,/Dojo/);assert.match(app.innerHTML,/Academia/);assert.doesNotMatch(app.innerHTML,/data-page="benefits"/);
 console.log('OK: interfaz mínima, controles según datos y permisos, contratación solo disponible si configurada.');
 vm.runInContext('morePage="membership";billingEnabled=false;dash.academy.trial_until=new Date(Date.now()+29*86400000).toISOString();dash.academy.paid_until="2000-01-01";render()',context);
-assert.match(app.innerHTML,/Después de la prueba gratuita/);assert.match(app.innerHTML,/Día [0-9]+ de 30/);assert.match(app.innerHTML,/Ver planes/);assert.match(app.innerHTML,/Cambiar tarjeta/);assert.match(app.innerHTML,/Facturación en configuración/);assert.match(app.innerHTML,/Aún no hay pagos/);assert.doesNotMatch(app.innerHTML,/data-page="benefits"/);
+assert.match(app.innerHTML,/Día [0-9]+ de 30/);assert.match(app.innerHTML,/Finaliza el/);assert.match(app.innerHTML,/Ver planes/);assert.match(app.innerHTML,/data-page="cards">Gestionar tarjetas/);assert.match(app.innerHTML,/data-page="billingHistory">Historial de pagos/);assert.doesNotMatch(app.innerHTML,/Después de la prueba gratuita|No necesitas tarjeta durante la prueba|Sin tarjeta|días restantes|Facturación en configuración|Aún no hay pagos|data-page="benefits"|>En prueba</);
+vm.runInContext('morePage="cards";render()',context);assert.match(app.innerHTML,/Sin tarjetas registradas/);
+vm.runInContext('morePage="billingHistory";render()',context);assert.match(app.innerHTML,/Aún no hay pagos/);
 vm.runInContext('morePage=null;tab="Más";me.profile={full_name:"Matías Demo",occupation:"Instructor/a",phone:"123"};render()',context);
 assert.match(app.innerHTML,/class="academy-card"/);assert.match(app.innerHTML,/Editar mi academia/);
 assert.doesNotMatch(app.innerHTML,/<form/);
@@ -159,6 +161,8 @@ assert.equal((await (await vm.runInContext('authFetch("login",{})',context)).jso
 console.log('OK: autocompletado sin eventos de teclado, timeout y reconexión de login.');
 
 vm.runInContext('me={email:"test@example.invalid",price:15000,memberships:[{role:"owner",academies:{id:dash.academy.id}}]};tab="Más";morePage="membership";billingEnabled=true;dash.academy.paid_until="2099-01-01";dash.crm_subscriptions=[{id:"sub",kind:"platform",provider_id:"mp",status:"authorized",amount:15000}];render()',context);
-assert.match(app.innerHTML,/Mejorar o cambiar plan/);assert.match(app.innerHTML,/data-action="manage-card" /);assert.match(app.innerHTML,/Cancelar renovación/);
+assert.match(app.innerHTML,/Mejorar o cambiar plan/);assert.match(app.innerHTML,/data-page="cards"/);assert.match(app.innerHTML,/Cancelar renovación/);
+vm.runInContext('morePage="cards";render()',context);assert.match(app.innerHTML,/data-action="manage-card"/);
+vm.runInContext('dash.crm_payments=[{subscription_id:"sub",amount:15000,status:"approved",approved_at:"2026-12-25"}];morePage="billingHistory";render()',context);assert.match(app.innerHTML,/Pagado/);assert.doesNotMatch(app.innerHTML,/Aún no hay pagos/);
 vm.runInContext('morePage="plans";render()',context);assert.match(app.innerHTML,/data-action="switch-membership"/);assert.match(app.innerHTML,/Plan actual/);
 vm.runInContext('me.memberships[0].role="member";render()',context);assert.doesNotMatch(app.innerHTML,/data-action="switch-membership"/);
