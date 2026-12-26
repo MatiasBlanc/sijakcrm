@@ -583,7 +583,7 @@ body.signed-in #ui-student-list{margin-top:20px}
 body.signed-in .student-card .ui-row-text{display:grid;gap:7px;min-width:0}
 body.signed-in .student-card-title{display:flex;align-items:baseline;flex-wrap:wrap;column-gap:9px;row-gap:3px}
 body.signed-in .student-card-title strong{overflow-wrap:anywhere}
-body.signed-in .student-card-age{font-size:13px;font-weight:400;color:#555a50;border-left:1px solid #c9ccc2;padding-left:9px;white-space:nowrap}
+body.signed-in .student-card-age{font-size:13px;font-weight:400;color:#555a50;white-space:nowrap}
 body.signed-in .student-card-grades{display:grid;gap:6px}
 body.signed-in .student-card-grade{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:500;color:#333831;line-height:1.35}
 body.signed-in .student-card-grade .belt-mark{display:inline-block;flex:0 0 32px;width:32px;height:12px;border-radius:2px;border:1px solid #90938a;box-sizing:border-box}
