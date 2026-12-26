@@ -205,3 +205,13 @@ assert.equal(tsv.students[0].name,'Ana Pérez');
 const broken=JSON.parse(vm.runInContext('JSON.stringify(parseStudentImport("Nombre;Correo;Nacimiento\\nAna;mal;31/02/2020","2026-12-26"))',context));
 assert.equal(broken.errors.length,1);assert.equal(broken.students.length,0);
 console.log('OK: bulk payment screen, student menu, CSV/TSV and invalid records.');
+
+// Splash is supplied by the initial HTML, not delayed by JavaScript or the network.
+assert.match(html,/class="sijak-splash" role="status"/);
+assert.match(html,/class="sijak-splash-logo" src="data:image\/svg\+xml;base64,/);
+assert.match(html,/prefers-reduced-motion:reduce/);
+assert.match(html,/class="sijak-splash-wordmark" aria-hidden="true">SIJAK/);
+assert.match(source,/showStartupSplash\(\);await load\(\)/);
+const splashLogo=html.match(/class="sijak-splash-logo" src="([^"]+)"/)[1];
+assert.equal(splashLogo,vm.runInContext('moreLogos.membership',context));
+console.log('OK: immediate SIJAK splash, existing logo asset and reduced motion.');
