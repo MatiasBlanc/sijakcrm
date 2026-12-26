@@ -21,9 +21,10 @@ vm.runInContext('tab="Agenda";render()',context);assert.match(app.innerHTML,/Pro
 vm.runInContext('uiDetail={key:"new-class"};render()',context);assert.match(app.innerHTML,/Programar clases/);assert.match(app.innerHTML,/id="repeat-weekly"/);assert.match(app.innerHTML,/name="repeat_days"/);assert.match(app.innerHTML,/name="repeat_until"/);
 const weekly=JSON.parse(vm.runInContext('JSON.stringify(weeklyOccurrences("2027-01-04T18:00","2027-01-15",[1,3,5]))',context));assert.equal(weekly.length,6);assert.ok(weekly.every(value=>{const date=new Date(value);return [1,3,5].includes(date.getDay())&&date.getHours()===18}));const maxWeekly=vm.runInContext('(()=>{try{weeklyOccurrences("2027-01-04T18:00","2027-06-01",[0,1,2,3,4,5,6]);return ""}catch(error){return error.message}})()',context);assert.match(maxWeekly,/máximo de 100 clases/);
 const invalidWeekly=vm.runInContext('(()=>{try{weeklyOccurrences("2027-01-04T18:00","2028-01-10",[1]);return ""}catch(error){return error.message}})()',context);assert.match(invalidWeekly,/un año/);vm.runInContext('uiDetail=null;render()',context);
-vm.runInContext('tab="Finanzas";financeTab="Planes";render()',context);assert.match(app.innerHTML,/Crear plan/);assert.doesNotMatch(app.innerHTML,/<form/);vm.runInContext('uiDetail={key:"new-plan"};render()',context);assert.match(app.innerHTML,/data-form="plans"/);vm.runInContext('uiDetail=null',context);assert.doesNotMatch(app.innerHTML,/data-tab="Planes"/);
-vm.runInContext('financeTab="Membresías";render()',context);assert.doesNotMatch(app.innerHTML,/Nuevo cobro/);vm.runInContext('uiDetail={key:"new-charge"};render()',context);assert.match(app.innerHTML,/data-form="subscribe-student"/);vm.runInContext('uiDetail=null',context);
-vm.runInContext('financeTab="Pagos";render()',context);assert.match(app.innerHTML,/Sin pagos/);
+vm.runInContext('tab="Finanzas";render()',context);assert.match(app.innerHTML,/Añadir cuota o plan/);assert.match(app.innerHTML,/Sin pagos/);assert.match(app.innerHTML,/Sin planes/);assert.doesNotMatch(app.innerHTML,/finance-tab|<form/);
+vm.runInContext('uiDetail={key:"new-finance"};render()',context);assert.match(app.innerHTML,/Crear plan/);
+vm.runInContext('uiDetail={key:"new-plan"};render()',context);assert.match(app.innerHTML,/data-form="plans"/);
+vm.runInContext('uiDetail={key:"new-charge"};render()',context);assert.match(app.innerHTML,/data-form="subscribe-student"/);vm.runInContext('uiDetail=null',context);
 vm.runInContext('tab="Más";render()',context);assert.match(app.innerHTML,/Mi academia/);assert.match(app.innerHTML,/Referidos/);assert.match(app.innerHTML,/>Membresía</);assert.equal((app.innerHTML.match(/<img src="data:image\/svg\+xml;base64,/g)||[]).length,3);assert.doesNotMatch(app.innerHTML,/class="more-list"|class="?card/);assert.match(app.innerHTML,/Mercado Pago/);assert.match(app.innerHTML,/Mi cuenta/);assert.doesNotMatch(app.innerHTML,/<(?:input|select|form|table|details)\b/);assert.equal((app.innerHTML.match(/data-action="more-open"/g)||[]).length,6);
 vm.runInContext('morePage="academy";render()',context);assert.match(app.innerHTML,/Taekwon-Do ITF, Boxeo/);assert.match(app.innerHTML,/aria-label="Volver"/);assert.doesNotMatch(app.innerHTML,/data-action="logout"/);
 vm.runInContext('morePage="account";render()',context);assert.match(app.innerHTML,/Cerrar sesión/);assert.match(app.innerHTML,/test@example.invalid/);
@@ -55,13 +56,13 @@ console.log('OK: aviso único de membresía y operaciones bloqueadas sin suscrip
 
 vm.runInContext('uiDetail=null;morePage=null;tab="Inicio";render()',context);
 assert.doesNotMatch(app.innerHTML,/Primeros pasos|Acciones pendientes|Próximas clases|ui-onboarding/);
-for(const [tabName,empty] of [['Alumnos','Sin alumnos'],['Finanzas','Sin cuotas']]){
+for(const [tabName,empty] of [['Alumnos','Sin alumnos'],['Finanzas','Cuotas no disponibles']]){
  vm.runInContext('tab='+JSON.stringify(tabName)+';render()',context);
  assert.ok(app.innerHTML.includes(empty));
  assert.doesNotMatch(app.innerHTML,/class="ui-add"|data-ui="new-(student|class|plan|charge)"|ui-student-search|ui-onboarding/);
 }
 vm.runInContext('dash.academy.paid_until="2099-01-01";agendaDay="2027-01-07";agendaMode="Día";tab="Agenda";dash.crm_classes=[];render()',context);
-assert.match(app.innerHTML,/ui-agenda-empty/);assert.match(app.innerHTML,/No hay clases programadas para este jueves/);assert.match(app.innerHTML,/data-ui="new-class">\+ Agendar clase/);assert.match(app.innerHTML,/class="ui-add ui-agenda-fab"/);
+assert.match(app.innerHTML,/ui-agenda-empty/);assert.match(app.innerHTML,/No hay clases programadas para este jueves/);assert.doesNotMatch(app.innerHTML,/\+ Agendar clase/);assert.match(app.innerHTML,/class="ui-add ui-agenda-fab"/);
 vm.runInContext('agendaDay="2027-01-05";agendaMode="Semana";dash.crm_classes=[{id:"class-a",name:"Karate",starts_at:"2027-01-05T18:00:00-03:00",capacity:12}];render()',context);
 assert.match(app.innerHTML,/>Mar</);assert.match(app.innerHTML,/>Mié</);assert.match(app.innerHTML,/ui-week-dot has-classes/);assert.match(app.innerHTML,/data-ui="today"/);
 vm.runInContext('tab="Más";morePage=null;render()',context);
@@ -106,6 +107,19 @@ assert.doesNotMatch(app.innerHTML,/Taekwon-Do ITF, Boxeo/);
 vm.runInContext('morePage="academy";render()',context);
 assert.match(app.innerHTML,/data-logo-action="remove"/);assert.match(app.innerHTML,/name="logo_data" value="data:image\/png;base64,/);
 console.log("OK: logo opcional en alta y edición, reemplazo/quitar, tarjeta compacta.");
+// One preview per class name; all recurring occurrences remain in Agenda.
+vm.runInContext(`tab="Inicio";uiDetail=null;morePage=null;dash.crm_classes=[
+ {id:"later",name:"Juvenil y adulto",starts_at:"2098-01-08T23:00:00Z",capacity:20},
+ {id:"next",name:"Juvenil y adulto",starts_at:"2098-01-01T23:00:00Z",capacity:20},
+ {id:"other",name:"Infantil",starts_at:"2098-01-02T23:00:00Z",capacity:15}];render()`,context);
+assert.equal((app.innerHTML.match(/Juvenil y adulto/g)||[]).length,1);assert.match(app.innerHTML,/data-id="next"/);assert.doesNotMatch(app.innerHTML,/data-id="later"/);assert.match(app.innerHTML,/1 ene/);
+vm.runInContext(`tab="Alumnos";dash.crm_students=[{id:"s1",name:"Zoe",email:"z@example.invalid"},{id:"s2",name:"Álvaro",email:"a@example.invalid"}];dash.dues=[{id:"due",student_id:"s1",status:"pending",amount:30000,due_on:"2098-01-01"},{id:"paid",student_id:"s2",status:"paid",amount:20000,due_on:"2098-01-01",paid_at:"2098-01-01T15:00:00Z",method:"cash"}];render()`,context);
+assert.doesNotMatch(app.innerHTML,/student-filter|Por cobrar|Al día|Sin cuota/);assert.ok(app.innerHTML.indexOf("Álvaro")<app.innerHTML.indexOf("Zoe"));assert.match(app.innerHTML,/class="ui-add"[^>]*aria-label="Añadir alumno"[^>]*><svg/);assert.doesNotMatch(app.innerHTML,/<span>Añadir alumno<\/span>/);
+vm.runInContext('studentSearch="alvaro";render()',context);assert.match(app.innerHTML,/Álvaro/);assert.doesNotMatch(app.innerHTML,/Zoe/);
+vm.runInContext('studentSearch="";tab="Finanzas";render()',context);assert.match(app.innerHTML,/Por vencer/);assert.match(app.innerHTML,/>Pagos</);assert.match(app.innerHTML,/>Planes</);assert.equal((app.innerHTML.match(/data-id="paid"/g)||[]).length,1);assert.doesNotMatch(app.innerHTML,/finance-tab/);
+vm.runInContext('dash.crm_subscriptions=[{id:"sub",kind:"student",student_id:"s2",status:"authorized",amount:25000}];dash.crm_payments=[{provider_id:"mp123",subscription_id:"sub",amount:25000,status:"approved",approved_at:"2098-01-01T15:00:00Z"}];render()',context);assert.match(app.innerHTML,/data-ui="payment-detail" data-id="mp123"/);vm.runInContext('uiDetail={key:"payment-detail",id:"mp123"};render()',context);assert.match(app.innerHTML,/mp123/);
+vm.runInContext('uiDetail={key:"new-finance"};render()',context);assert.match(app.innerHTML,/data-ui="new-due"/);assert.match(app.innerHTML,/data-ui="new-plan"/);vm.runInContext('uiDetail=null',context);
+console.log("OK: próximas clases sin duplicados, alumnos en lista alfabética, cobros unificados y botón + accesible.");
 vm.runInContext('authMode="login";authView="login";authUI()',context);
 assert.match(app.innerHTML,/<h1>Inicia sesión<\/h1>/);assert.doesNotMatch(app.innerHTML,/Entra con tu correo y contraseña/);assert.match(app.innerHTML,/autocomplete="current-password"/);assert.match(app.innerHTML,/¿Olvidaste tu contraseña\?/);assert.doesNotMatch(app.innerHTML,/CRM|Ver el prototipo original/);const resetLinkCss=vm.runInContext('authStyle.textContent',context);assert.match(resetLinkCss,/auth-reset-link[^}]*background:transparent!important/);assert.match(resetLinkCss,/auth-reset-link[^}]*text-decoration:underline/);
 vm.runInContext('authMode="register";authView="register";registerName="Ana Demo";registerEmail="ana@example.cl";authUI()',context);
