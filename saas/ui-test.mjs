@@ -17,7 +17,7 @@ assert.equal((app.innerHTML.match(/data-action="tab"/g)||[]).length,5);
 assert.match(app.innerHTML,/Navegación principal/);assert.match(app.innerHTML,/data-tab="Inicio" class="active" aria-current="page"/);
 assert.match(account.innerHTML,/Cambiar academia/);assert.equal(academy.value,'a');assert.ok(classes.has('signed-in'));
 vm.runInContext('tab="Alumnos";render()',context);assert.match(app.innerHTML,/Añadir alumno/);assert.doesNotMatch(app.innerHTML,/<form/);vm.runInContext('uiDetail={key:"new-student"};render()',context);assert.match(app.innerHTML,/data-form="students"/);assert.doesNotMatch(app.innerHTML,/workspace-nav/);vm.runInContext('uiDetail=null',context);
-vm.runInContext('tab="Agenda";render()',context);assert.match(app.innerHTML,/Programar clases/);assert.doesNotMatch(app.innerHTML,/<form/);for(const [key,form] of [["new-class","classes"],["book","book"]]){vm.runInContext(`uiDetail={key:"${key}"};render()`,context);assert.ok(app.innerHTML.includes('data-form="'+form+'"'));assert.doesNotMatch(app.innerHTML,/workspace-nav/)}vm.runInContext('uiDetail=null',context);
+vm.runInContext('tab="Agenda";render()',context);assert.match(app.innerHTML,/Añadir a la agenda/);assert.match(app.innerHTML,/data-ui="new-event"/);assert.doesNotMatch(app.innerHTML,/<form/);for(const [key,form] of [["new-class","classes"],["book","book"]]){vm.runInContext(`uiDetail={key:"${key}"};render()`,context);assert.ok(app.innerHTML.includes('data-form="'+form+'"'));assert.doesNotMatch(app.innerHTML,/workspace-nav/)}vm.runInContext('uiDetail=null',context);
 vm.runInContext('uiDetail={key:"new-class"};render()',context);assert.match(app.innerHTML,/Programar clases/);assert.match(app.innerHTML,/id="repeat-weekly"/);assert.match(app.innerHTML,/name="repeat_days"/);assert.match(app.innerHTML,/name="repeat_until"/);
 const weekly=JSON.parse(vm.runInContext('JSON.stringify(weeklyOccurrences("2027-01-04T18:00","2027-01-15",[1,3,5]))',context));assert.equal(weekly.length,6);assert.ok(weekly.every(value=>{const date=new Date(value);return [1,3,5].includes(date.getDay())&&date.getHours()===18}));const maxWeekly=vm.runInContext('(()=>{try{weeklyOccurrences("2027-01-04T18:00","2027-06-01",[0,1,2,3,4,5,6]);return ""}catch(error){return error.message}})()',context);assert.match(maxWeekly,/máximo de 100 clases/);
 const invalidWeekly=vm.runInContext('(()=>{try{weeklyOccurrences("2027-01-04T18:00","2028-01-10",[1]);return ""}catch(error){return error.message}})()',context);assert.match(invalidWeekly,/un año/);vm.runInContext('uiDetail=null;render()',context);
@@ -62,7 +62,7 @@ for(const [tabName,empty] of [['Alumnos','Sin alumnos'],['Finanzas','Cuotas no d
  assert.doesNotMatch(app.innerHTML,/class="ui-add"|data-ui="new-(student|class|plan|charge)"|ui-student-search|ui-onboarding/);
 }
 vm.runInContext('dash.academy.paid_until="2099-01-01";agendaDay="2027-01-07";agendaMode="Día";tab="Agenda";dash.crm_classes=[];render()',context);
-assert.match(app.innerHTML,/ui-agenda-empty/);assert.match(app.innerHTML,/No hay clases programadas para este jueves/);assert.doesNotMatch(app.innerHTML,/\+ Agendar clase/);assert.match(app.innerHTML,/class="ui-add ui-agenda-fab"/);
+assert.match(app.innerHTML,/ui-agenda-empty/);assert.match(app.innerHTML,/No hay actividades programadas para este jueves/);assert.doesNotMatch(app.innerHTML,/\+ Agendar clase/);assert.match(app.innerHTML,/class="ui-add-menu"/);
 vm.runInContext('agendaDay="2027-01-05";agendaMode="Semana";dash.crm_classes=[{id:"class-a",name:"Karate",starts_at:"2027-01-05T18:00:00-03:00",capacity:12}];render()',context);
 assert.match(app.innerHTML,/>Mar</);assert.match(app.innerHTML,/>Mié</);assert.match(app.innerHTML,/ui-week-dot has-classes/);assert.match(app.innerHTML,/data-ui="today"/);
 // Weekly view must include every date in the selected week, even when the selected day is empty.
@@ -74,11 +74,11 @@ vm.runInContext(`agendaDay="2026-12-29";agendaMode="Semana";dash.crm_classes=[
  {id:"next",name:"Fuera de semana siguiente",starts_at:"2027-01-04T18:00:00-03:00",capacity:12}
 ];render()`,context);
 assert.match(app.innerHTML,/lunes, 28 de diciembre/);assert.match(app.innerHTML,/Juvenil y adulto/);assert.match(app.innerHTML,/domingo, 3 de enero/);assert.match(app.innerHTML,/Clase de enero/);
-assert.match(app.innerHTML,/martes, 29 de diciembre/);assert.match(app.innerHTML,/Sin clases este día/);assert.doesNotMatch(app.innerHTML,/No hay clases programadas esta semana|Fuera de semana/);
+assert.match(app.innerHTML,/martes, 29 de diciembre/);assert.match(app.innerHTML,/Sin actividades este día/);assert.doesNotMatch(app.innerHTML,/No hay actividades programadas esta semana|Fuera de semana/);
 assert.ok(app.innerHTML.indexOf('Infantil')<app.innerHTML.indexOf('Juvenil y adulto'));
-vm.runInContext('agendaDay="2027-01-03";render()',context);assert.match(app.innerHTML,/Juvenil y adulto/);assert.match(app.innerHTML,/Clase de enero/);assert.doesNotMatch(app.innerHTML,/Sin clases este día/);
+vm.runInContext('agendaDay="2027-01-03";render()',context);assert.match(app.innerHTML,/Juvenil y adulto/);assert.match(app.innerHTML,/Clase de enero/);assert.doesNotMatch(app.innerHTML,/Sin actividades este día/);
 vm.runInContext('agendaMode="Mes";render()',context);assert.match(app.innerHTML,/Clase de enero/);assert.match(app.innerHTML,/Fuera de semana siguiente/);assert.doesNotMatch(app.innerHTML,/Juvenil y adulto/);
-vm.runInContext('agendaMode="Semana";agendaDay="2027-01-07";dash.crm_classes=[];render()',context);assert.match(app.innerHTML,/No hay clases programadas esta semana/);
+vm.runInContext('agendaMode="Semana";agendaDay="2027-01-07";dash.crm_classes=[];render()',context);assert.match(app.innerHTML,/No hay actividades programadas esta semana/);
 vm.runInContext('tab="Más";morePage=null;render()',context);
 assert.doesNotMatch(app.innerHTML,/ui-academy-profile|<h2>|<form|<input/);
 vm.runInContext('morePage="invites";render()',context);
@@ -208,7 +208,7 @@ assert.match(app.innerHTML,/data-form="bulk-pay"/);
 assert.match(app.innerHTML,/data-bulk-all/);
 assert.match(app.innerHTML,/name="due_ids"/);
 assert.match(app.innerHTML,/button class="submit" disabled/);
-vm.runInContext('tab="Alumnos";uiDetail={key:"student-add-menu"};render()',context);
+vm.runInContext('tab="Alumnos";uiDetail=null;render()',context);
 assert.match(app.innerHTML,/data-ui="new-student"/);assert.match(app.innerHTML,/data-ui="import-students"/);
 vm.runInContext('uiDetail={key:"import-students"};render()',context);
 assert.match(app.innerHTML,/student-import-file/);assert.match(app.innerHTML,/Descargar plantilla CSV/);
@@ -234,3 +234,20 @@ const publicHTML=vm.runInContext(`portalPage({name:'Academia <script>',city:'Coq
 assert.match(publicHTML,/Academia &lt;script&gt;/);assert.match(publicHTML,/Clase infantil/);assert.match(publicHTML,/Sin cupos/);assert.match(publicHTML,/data-form="portal\/public"/);assert.match(publicHTML,/name="consent" required/);assert.doesNotMatch(publicHTML,/<option value="class-2"|<script>|Reseñas|\$29.990/);
 vm.runInContext('uiDetail=null;tab="Más";morePage="portal";portalState={academy:dash.academy.id,profile:null,requests:[]};render()',context);assert.match(app.innerHTML,/Publicar mi página y horarios/);assert.doesNotMatch(app.innerHTML,/Abrir mi página pública/);
 console.log('OK: public academy page, open slots, consent, no fabricated reviews, private by default.');
+
+// A single disclosure above +, no navigation on tap, icon-only student actions.
+vm.runInContext('tab="Alumnos";uiDetail=null;render()',context);
+assert.match(app.innerHTML,/<details class="ui-add-menu icons-only"><summary/);
+assert.match(app.innerHTML,/data-ui="new-student" aria-label="Nuevo alumno"[^>]*><svg/);
+assert.match(app.innerHTML,/data-ui="import-students" aria-label="Importar alumnos"[^>]*><svg/);
+assert.doesNotMatch(app.innerHTML,/<span>(Nuevo alumno|Importar alumnos)<\/span>/);
+assert.match(app.innerHTML,/workspace-nav/);
+vm.runInContext(`tab="Agenda";agendaMode="Semana";agendaDay="2027-01-16";dash.events=[{id:"ev1",name:"Copa de verano",event_type:"championship",starts_at:"2027-01-16T15:00:00Z",location:"Gimnasio"},{id:"ev2",name:"Examen de grado",event_type:"exam",starts_at:"2027-01-17T15:00:00Z"},{id:"ev3",name:"Seminario técnico",event_type:"seminar",starts_at:"2027-01-19T15:00:00Z"}];dash.crm_classes=[{id:"class1",name:"Infantil",starts_at:"2027-01-16T14:00:00Z",capacity:10}];render()`,context);
+assert.match(app.innerHTML,/Copa de verano/);assert.match(app.innerHTML,/Campeonato/);assert.match(app.innerHTML,/Examen de grado/);assert.doesNotMatch(app.innerHTML,/Seminario técnico/);
+assert.ok(app.innerHTML.indexOf("Infantil")<app.innerHTML.indexOf("Copa de verano"));
+vm.runInContext('uiDetail={key:"new-event"};render()',context);
+assert.match(app.innerHTML,/data-form="agenda-events"/);for(const type of ["Campeonato","Examen","Seminario"])assert.ok(app.innerHTML.includes(type));
+assert.match(app.innerHTML,/2027-01-16T18:00/);
+vm.runInContext('uiDetail={key:"event-detail",id:"ev1"};render()',context);assert.match(app.innerHTML,/Copa de verano/);assert.match(app.innerHTML,/Editar evento/);
+vm.runInContext('uiDetail={key:"edit-event",id:"ev1"};render()',context);assert.match(app.innerHTML,/value="2027-01-16T12:00"/);
+console.log("OK: icon-only student disclosure, class/event menu, unified agenda and editable events.");

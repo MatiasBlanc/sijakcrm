@@ -330,3 +330,24 @@ console.log('OK: checkout embebido, consentimiento, precio de servidor, acceso p
  }finally{globalThis.fetch=orig}
 }
 console.log('OK: portal public data RPC, input validation, origin checks and authenticated management.');
+
+// Event routes authenticate, validate event data and pass only whitelisted fields to RLS RPC.
+try {
+ const aid='22222222-2222-4222-8222-222222222222', eid='33333333-3333-4333-8333-333333333333';let captured;
+ globalThis.fetch=async(url,opts)=>{
+  const u=new URL(url);
+  if(u.pathname==='/auth/v1/user')return Response.json({id:'11111111-1111-4111-8111-111111111111',email:'qa@example.invalid',email_confirmed_at:'2026-12-27'});
+  assert.equal(u.pathname,'/rest/v1/rpc/crm_agenda_events');assert.equal(opts.headers.Authorization,'Bearer mock');
+  captured=JSON.parse(opts.body);return Response.json(captured.p_action==='list'?[]:{id:eid});
+ };
+ const events=(b,session=true)=>worker.fetch(new Request(env.APP_ORIGIN+'/api/agenda-events',{method:'POST',headers:{origin:env.APP_ORIGIN,'content-type':'application/json',...(session?{cookie:'sijak_session=mock'}:{})},body:JSON.stringify({academy_id:aid,...b})}),authEnv);
+ assert.equal((await events({action:'list'},false)).status,401);
+ assert.equal((await events({action:'list'})).status,200);
+ assert.equal((await events({action:'create',name:'Campeonato',event_type:'bad',starts_at:'2027-01-16T15:00:00Z'})).status,400);
+ assert.equal((await events({action:'create',name:'Campeonato',event_type:'championship',starts_at:'bad'})).status,400);
+ assert.equal((await events({action:'create',name:'Campeonato',event_type:'championship',starts_at:'2027-01-16T15:00:00Z',role:'owner'})).status,201);
+ assert.deepEqual(captured,{p_action:'create',p_data:{academy_id:aid,name:'Campeonato',event_type:'championship',starts_at:'2027-01-16T15:00:00.000Z',location:''}});
+ assert.equal((await events({action:'edit',id:eid,name:'Examen',event_type:'exam',starts_at:'2027-01-17T15:00:00Z'})).status,200);
+ assert.equal(captured.p_data.id,eid);
+} finally {globalThis.fetch=originalFetch}
+console.log('OK: authenticated event routes, validation and RLS RPC.');
