@@ -543,7 +543,7 @@ function render(){
   uiDetail=null;
  }
  const title=tab==='Finanzas'?'Cobros':tab;
- const add=paid&&manager?(tab==='Alumnos'?uiAdd('Añadir alumno',[['new-student','Nuevo alumno','student'],['import-students','Importar alumnos','import']],true):tab==='Agenda'?uiAdd('Añadir a la agenda',[['new-class','Clase','class'],['new-event','Evento','event']]):tab==='Finanzas'?uiAdd('Añadir cuota o plan',[
+ const add=paid&&manager?(tab==='Alumnos'?uiAdd('Añadir alumno',[['import-students','Importar','import'],['new-student','Crear','student']]):tab==='Agenda'?uiAdd('Añadir a la agenda',[['new-class','Clase','class'],['new-event','Evento','event']]):tab==='Finanzas'?uiAdd('Añadir cuota o plan',[
  ...(openDues.some(x=>x.due_on.startsWith(financeMonth||month))?[['bulk-pay','Registrar pagos','pay']]:[]),...(canAssign?[['assign-plan','Asignar plan','student']]:[]),...(students.length&&Array.isArray(d.dues)?[['new-due','Cuota extraordinaria','pay']]:[]),['new-plan','Crear plan','plus'],...(canCharge?[['new-charge','Cobro automático','pay']]:[])
  ]):''):'';
  app.innerHTML=primaryNav()+(tab==='Más'&&morePage?moreHeading():'<div class="page-heading"><h1>'+title+'</h1>'+add+'</div>');

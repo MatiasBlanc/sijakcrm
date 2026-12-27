@@ -235,12 +235,12 @@ assert.match(publicHTML,/Academia &lt;script&gt;/);assert.match(publicHTML,/Clas
 vm.runInContext('uiDetail=null;tab="Más";morePage="portal";portalState={academy:dash.academy.id,profile:null,requests:[]};render()',context);assert.match(app.innerHTML,/Publicar mi página y horarios/);assert.doesNotMatch(app.innerHTML,/Abrir mi página pública/);
 console.log('OK: public academy page, open slots, consent, no fabricated reviews, private by default.');
 
-// A single disclosure above +, no navigation on tap, icon-only student actions.
+// A single disclosure above +, no navigation on tap, labeled student actions.
 vm.runInContext('tab="Alumnos";uiDetail=null;render()',context);
-assert.match(app.innerHTML,/<details class="ui-add-menu icons-only"><summary/);
-assert.match(app.innerHTML,/data-ui="new-student" aria-label="Nuevo alumno"[^>]*><svg/);
-assert.match(app.innerHTML,/data-ui="import-students" aria-label="Importar alumnos"[^>]*><svg/);
-assert.doesNotMatch(app.innerHTML,/<span>(Nuevo alumno|Importar alumnos)<\/span>/);
+assert.match(app.innerHTML,/<details class="ui-add-menu"><summary/);
+assert.match(app.innerHTML,/data-ui="new-student" aria-label="Crear"[^>]*><svg/);
+assert.match(app.innerHTML,/data-ui="import-students" aria-label="Importar"[^>]*><svg/);
+assert.match(app.innerHTML,/<span>Importar<\/span>/);assert.match(app.innerHTML,/<span>Crear<\/span>/);assert.ok(app.innerHTML.indexOf('data-ui="import-students"')<app.innerHTML.indexOf('data-ui="new-student"'));
 assert.match(app.innerHTML,/workspace-nav/);
 vm.runInContext(`tab="Agenda";agendaMode="Semana";agendaDay="2027-01-16";dash.events=[{id:"ev1",name:"Copa de verano",event_type:"championship",starts_at:"2027-01-16T15:00:00Z",location:"Gimnasio"},{id:"ev2",name:"Examen de grado",event_type:"exam",starts_at:"2027-01-17T15:00:00Z"},{id:"ev3",name:"Seminario técnico",event_type:"seminar",starts_at:"2027-01-19T15:00:00Z"}];dash.crm_classes=[{id:"class1",name:"Infantil",starts_at:"2027-01-16T14:00:00Z",capacity:10}];render()`,context);
 assert.match(app.innerHTML,/Copa de verano/);assert.match(app.innerHTML,/Campeonato/);assert.match(app.innerHTML,/Examen de grado/);assert.doesNotMatch(app.innerHTML,/Seminario técnico/);
@@ -250,4 +250,4 @@ assert.match(app.innerHTML,/data-form="agenda-events"/);for(const type of ["Camp
 assert.match(app.innerHTML,/2027-01-16T18:00/);
 vm.runInContext('uiDetail={key:"event-detail",id:"ev1"};render()',context);assert.match(app.innerHTML,/Copa de verano/);assert.match(app.innerHTML,/Editar evento/);
 vm.runInContext('uiDetail={key:"edit-event",id:"ev1"};render()',context);assert.match(app.innerHTML,/value="2027-01-16T12:00"/);
-console.log("OK: icon-only student disclosure, class/event menu, unified agenda and editable events.");
+console.log("OK: labeled student disclosure, class/event menu, unified agenda and editable events.");
