@@ -21,7 +21,7 @@ vm.runInContext('tab="Agenda";render()',context);assert.match(app.innerHTML,/Añ
 vm.runInContext('uiDetail={key:"new-class"};render()',context);assert.match(app.innerHTML,/Programar clases/);assert.match(app.innerHTML,/id="repeat-weekly"/);assert.match(app.innerHTML,/name="repeat_days"/);assert.match(app.innerHTML,/name="repeat_until"/);
 const weekly=JSON.parse(vm.runInContext('JSON.stringify(weeklyOccurrences("2027-01-04T18:00","2027-01-15",[1,3,5]))',context));assert.equal(weekly.length,6);assert.ok(weekly.every(value=>{const date=new Date(value);return [1,3,5].includes(date.getDay())&&date.getHours()===18}));const maxWeekly=vm.runInContext('(()=>{try{weeklyOccurrences("2027-01-04T18:00","2027-06-01",[0,1,2,3,4,5,6]);return ""}catch(error){return error.message}})()',context);assert.match(maxWeekly,/máximo de 100 clases/);
 const invalidWeekly=vm.runInContext('(()=>{try{weeklyOccurrences("2027-01-04T18:00","2028-01-10",[1]);return ""}catch(error){return error.message}})()',context);assert.match(invalidWeekly,/un año/);vm.runInContext('uiDetail=null;render()',context);
-vm.runInContext('tab="Finanzas";render()',context);assert.match(app.innerHTML,/Añadir cuota o plan/);assert.match(app.innerHTML,/Historial de movimientos/);assert.match(app.innerHTML,/Planes de alumnos/);assert.doesNotMatch(app.innerHTML,/finance-tab|<form/);
+vm.runInContext('tab="Finanzas";render()',context);assert.match(app.innerHTML,/data-ui="finance-assign"/);assert.match(app.innerHTML,/Historial de movimientos/);assert.match(app.innerHTML,/Planes y cobros/);assert.doesNotMatch(app.innerHTML,/finance-tab|<form/);
 vm.runInContext('uiDetail={key:"new-finance"};render()',context);assert.match(app.innerHTML,/Crear plan/);
 vm.runInContext('uiDetail={key:"new-plan"};render()',context);assert.match(app.innerHTML,/data-form="plans"/);
 vm.runInContext('uiDetail={key:"new-charge"};render()',context);assert.match(app.innerHTML,/data-form="subscribe-student"/);vm.runInContext('uiDetail=null',context);
@@ -132,7 +132,7 @@ assert.equal((app.innerHTML.match(/Juvenil y adulto/g)||[]).length,1);assert.mat
 vm.runInContext(`tab="Alumnos";dash.crm_students=[{id:"s1",name:"Zoe",email:"z@example.invalid"},{id:"s2",name:"Álvaro",email:"a@example.invalid"}];dash.dues=[{id:"due",student_id:"s1",status:"pending",amount:30000,due_on:uiDay(Date.now())},{id:"paid",student_id:"s2",status:"paid",amount:20000,due_on:uiDay(Date.now()),paid_at:new Date().toISOString(),method:"cash"}];render()`,context);
 assert.doesNotMatch(app.innerHTML,/student-filter|Por cobrar|Al día|Sin cuota/);assert.ok(app.innerHTML.indexOf("Álvaro")<app.innerHTML.indexOf("Zoe"));assert.match(app.innerHTML,/class="ui-add"[^>]*aria-label="Añadir alumno"[^>]*><svg/);assert.doesNotMatch(app.innerHTML,/<span>Añadir alumno<\/span>/);
 vm.runInContext('studentSearch="alvaro";render()',context);assert.match(app.innerHTML,/Álvaro/);assert.doesNotMatch(app.innerHTML,/Zoe/);
-vm.runInContext('studentSearch="";tab="Finanzas";dash.assignments=[];render()',context);assert.match(app.innerHTML,/por vencer/);assert.match(app.innerHTML,/Historial de movimientos/);assert.match(app.innerHTML,/Planes de alumnos/);assert.doesNotMatch(app.innerHTML,/data-id="paid"|finance-tab/);vm.runInContext('uiDetail={key:"finance-history"};render()',context);assert.equal((app.innerHTML.match(/data-id="paid"/g)||[]).length,1);
+vm.runInContext('studentSearch="";tab="Finanzas";dash.assignments=[];render()',context);assert.match(app.innerHTML,/por vencer/);assert.match(app.innerHTML,/Historial de movimientos/);assert.match(app.innerHTML,/Planes y cobros/);assert.doesNotMatch(app.innerHTML,/data-id="paid"|finance-tab/);vm.runInContext('uiDetail={key:"finance-history"};render()',context);assert.equal((app.innerHTML.match(/data-id="paid"/g)||[]).length,1);
 vm.runInContext('dash.crm_subscriptions=[{id:"sub",kind:"student",student_id:"s2",status:"authorized",amount:25000}];dash.crm_payments=[{provider_id:"mp123",subscription_id:"sub",amount:25000,status:"approved",approved_at:new Date().toISOString()}];render()',context);assert.match(app.innerHTML,/data-ui="payment-detail" data-id="mp123"/);vm.runInContext('uiDetail={key:"payment-detail",id:"mp123"};render()',context);assert.match(app.innerHTML,/mp123/);
 vm.runInContext('uiDetail={key:"new-finance"};render()',context);assert.match(app.innerHTML,/data-ui="new-due"/);assert.match(app.innerHTML,/data-ui="new-plan"/);vm.runInContext('uiDetail=null',context);
 console.log("OK: próximas clases sin duplicados, alumnos en lista alfabética, cobros unificados y botón + accesible.");
@@ -251,3 +251,15 @@ assert.match(app.innerHTML,/2027-01-16T18:00/);
 vm.runInContext('uiDetail={key:"event-detail",id:"ev1"};render()',context);assert.match(app.innerHTML,/Copa de verano/);assert.match(app.innerHTML,/Editar evento/);
 vm.runInContext('uiDetail={key:"edit-event",id:"ev1"};render()',context);assert.match(app.innerHTML,/value="2027-01-16T12:00"/);
 console.log("OK: labeled student disclosure, class/event menu, unified agenda and editable events.");
+
+// Finance creation and multi-student assignment.
+vm.runInContext(`tab="Finanzas";uiDetail=null;dash.charge_templates=[{id:"specific-1",name:"Examen <grado>",amount:25000}];dash.crm_students=[{id:"s1",name:"Ana"},{id:"s2",name:"Benjamín"}];dash.crm_plans=[{id:"p1",name:"Mensual",price:30000,active:true}];dash.assignments=[];dash.crm_subscriptions=[];render()`,context);
+assert.match(app.innerHTML,/data-ui="finance-assign" aria-label="Asignar"/);
+assert.match(app.innerHTML,/data-ui="finance-create" aria-label="Crear"/);
+assert.doesNotMatch(app.innerHTML,/data-ui="new-due"|data-ui="new-plan"/);
+vm.runInContext('uiDetail={key:"finance-create"};render()',context);assert.match(app.innerHTML,/Plan mensual/);assert.match(app.innerHTML,/Pago específico/);
+vm.runInContext('uiDetail={key:"create-specific"};render()',context);assert.match(app.innerHTML,/data-form="finance-catalog"/);
+vm.runInContext('uiDetail={key:"assign-many-charge"};render()',context);assert.match(app.innerHTML,/Examen &lt;grado&gt;/);assert.equal((app.innerHTML.match(/name="student_ids"/g)||[]).length,2);assert.match(app.innerHTML,/data-assign-all/);
+vm.runInContext('uiDetail={key:"assign-many-plan"};render()',context);assert.match(app.innerHTML,/Primer vencimiento/);assert.match(app.innerHTML,/Mensual/);
+vm.runInContext('uiDetail={key:"finance-plans"};render()',context);assert.match(app.innerHTML,/Pagos específicos/);assert.match(app.innerHTML,/Examen &lt;grado&gt;/);
+console.log("OK: finance menu, catalog and multi-student assignment.");
