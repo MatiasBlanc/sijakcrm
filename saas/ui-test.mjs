@@ -384,7 +384,12 @@ console.log("OK: several instructors per class, names in detail and compact init
 vm.runInContext('tab="Alumnos";uiDetail={key:"student-detail",id:"swipe-s"};dash.crm_students[0].phone="944444444";dash.crm_students[0].email="ana@example.invalid";dash.dues.push({id:"paid-fragment",student_id:"swipe-s",status:"paid",due_on:"2026-12-05",amount:10000,paid_at:"2026-12-05T18:00:00Z",method:"cash",parent_due_id:"old"});render()',context);
 assert.match(app.innerHTML,/data-ui="quick-student-pay" data-id="old"/);
 assert.match(app.innerHTML,/data-ui="student-payment-history"/);
-assert.match(app.innerHTML,/details class="detail-personal"/);
+assert.match(app.innerHTML,/section class="student-personal-info" aria-label="Datos personales"/);
+assert.doesNotMatch(app.innerHTML,/details class="detail-personal"/);
+assert.match(app.innerHTML,/ana@example.invalid/);
+assert.match(app.innerHTML,/944444444/);
+assert.ok(app.innerHTML.indexOf('student-personal-info')<app.innerHTML.indexOf('Cinturones y grados'));
+assert.ok(app.innerHTML.indexOf('student-personal-info')<app.innerHTML.indexOf('Saldo pendiente'));
 assert.match(app.innerHTML,/Enviar recordatorio/);
 assert.doesNotMatch(app.innerHTML,/1 inscrito/);
 vm.runInContext('uiDetail={key:"student-payment-history",id:"swipe-s"};render()',context);
