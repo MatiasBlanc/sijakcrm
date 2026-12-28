@@ -317,10 +317,19 @@ vm.runInContext('tab="Agenda";uiDetail={key:"class-detail",id:"swipe-c"};session
 assert.match(app.innerHTML,/1 \/ 1 presentes/);assert.match(app.innerHTML,/data-ui="attendance"/);
 vm.runInContext('sessionView="Notas";render()',context);
 assert.match(app.innerHTML,/Repasar formas/);assert.match(app.innerHTML,/data-form="class-session-notes"/);assert.match(app.innerHTML,/value="Tul" checked/);
-vm.runInContext('uiDetail=null;agendaMode="Semana";agendaDay="2027-01-16";agendaFilter="Clases";render()',context);
-assert.match(app.innerHTML,/Juvenil/);assert.doesNotMatch(app.innerHTML,/Copa de verano/);
-vm.runInContext('agendaFilter="Eventos";render()',context);assert.doesNotMatch(app.innerHTML,/>.*Juvenil.*<\/strong>/);
-console.log("OK: swipe cards, oldest payable due, accessible belt labels, agenda filters, attendance and notes.");
+vm.runInContext('uiDetail=null;agendaMode="Semana";agendaDay="2027-01-16";render()',context);
+assert.match(app.innerHTML,/Juvenil/);assert.match(app.innerHTML,/Copa de verano/);
+assert.doesNotMatch(app.innerHTML,/agenda-filter|Filtrar agenda|>Abrir<|>Ver<|section-nav/);
+assert.match(app.innerHTML,/id="agenda-view-mode"/);assert.match(app.innerHTML,/data-agenda-section="classes"/);assert.match(app.innerHTML,/data-agenda-section="events"/);
+assert.ok(app.innerHTML.indexOf('data-agenda-section="classes"')<app.innerHTML.indexOf('data-agenda-section="events"'));
+assert.match(app.innerHTML,/data-ui="class-detail" data-id="swipe-c"[^>]*><span class="agenda-time">11:00/);
+assert.match(app.innerHTML,/data-ui="event-detail" data-id="ev1"/);
+vm.runInContext('dash.events=[];render()',context);assert.match(app.innerHTML,/data-agenda-section="classes"/);assert.doesNotMatch(app.innerHTML,/data-agenda-section="events"/);
+vm.runInContext('dash.events=[{id:"only-event",name:"Seminario",event_type:"seminar",starts_at:"2027-01-16T08:00:00Z"}];dash.crm_classes=[];render()',context);
+assert.doesNotMatch(app.innerHTML,/data-agenda-section="classes"/);assert.match(app.innerHTML,/data-agenda-section="events"/);
+vm.runInContext('dash.events=[];render()',context);assert.doesNotMatch(app.innerHTML,/data-agenda-section=/);assert.match(app.innerHTML,/No hay actividades programadas esta semana/);
+vm.runInContext('dash.crm_classes=[{id:"swipe-c",name:"Juvenil",starts_at:"2027-01-16T14:00:00Z",capacity:10}];render()',context);
+console.log("OK: compact agenda with conditional sections, class first, chronological rows, 24-hour times and period selector.");
 
 // Verify pointer gesture state and routing, not just HTML strings.
 vm.runInContext('tab="Alumnos";uiDetail=null;morePage=null;render()',context);
@@ -349,3 +358,8 @@ pointer('pointerdown',280,160,blank);pointer('pointerup',140,162,blank);assert.e
 pointer('pointerdown',80,160,blank);pointer('pointerup',220,160,blank);assert.equal(vm.runInContext('tab',context),'Alumnos');
 pointer('pointerdown',80,160,blank);pointer('pointerup',150,310,blank);assert.equal(vm.runInContext('tab',context),'Alumnos');
 console.log('OK: swipe follows finger, opens payment once, next tap opens detail, belt reveal and adjacent navigation without vertical-scroll conflict.');
+
+const modeChange=listeners.filter(x=>x.type==='change');
+for(const fn of modeChange)fn.fn({target:{id:'agenda-view-mode',value:'Mes',matches(){return false},closest(){return null}}});
+assert.equal(vm.runInContext('agendaMode',context),'Mes');
+console.log('OK: agenda mode control changes the selected view.');
