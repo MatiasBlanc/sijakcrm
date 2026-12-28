@@ -399,3 +399,23 @@ assert.match(app.innerHTML,/Asistencia/);assert.match(app.innerHTML,/data-ui="at
 assert.match(app.innerHTML,/session-ranks/);
 assert.match(app.innerHTML,/11:00/);assert.doesNotMatch(app.innerHTML,/Juvenil, /);
 console.log("OK: compact class and student details, oldest debt, partial history and attendance elements.");
+
+// Render at most one page; all loaded names remain searchable.
+vm.runInContext(`tab="Alumnos";uiDetail=null;studentSearch="";studentPage=0;dash.crm_students=Array.from({length:1000},(_,i)=>({id:"load-"+i,name:"Alumno "+String(i).padStart(4,"0")}));dash.crm_classes=[];dash.crm_bookings=[];dash.dues=[];render()`,context);
+const rowCount=()=> (app.innerHTML.match(/data-student-card/g)||[]).length;
+assert.equal(rowCount(),30);assert.match(app.innerHTML,/1–30 de 1000/);assert.doesNotMatch(app.innerHTML,/Alumno 0999/);
+vm.runInContext('studentPage=33;render()',context);assert.equal(rowCount(),10);assert.match(app.innerHTML,/991–1000 de 1000/);assert.match(app.innerHTML,/Alumno 0999/);
+vm.runInContext('studentSearch="0999";render()',context);assert.equal(rowCount(),1);assert.match(app.innerHTML,/Alumno 0999/);assert.equal(vm.runInContext('studentPage',context),0);
+vm.runInContext('studentSearch="inexistente";render()',context);assert.equal(rowCount(),0);assert.match(app.innerHTML,/Sin coincidencias/);
+console.log("OK: bounded student rendering, final page, global loaded-list search and page clamping.");
+const originalApi=vm.runInContext('api',context);
+let resolveOld;
+context.oldResponse=new Promise(r=>resolveOld=r);
+vm.runInContext('academy="a";dash={academy:{id:"a"}};api=()=>oldResponse',context);
+const pending=vm.runInContext('loadDues()',context);
+vm.runInContext('academy="b";dash={academy:{id:"b"},dues:[{id:"b-due"}]}',context);
+resolveOld({dues:[{id:"a-due"}],assignments:[],charge_templates:[]});
+await pending;
+assert.equal(vm.runInContext('dash.dues[0].id',context),'b-due');
+context.originalApi=originalApi;vm.runInContext('api=originalApi',context);
+console.log("OK: delayed fees response cannot overwrite another academy.");
