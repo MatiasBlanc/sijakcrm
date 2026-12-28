@@ -234,6 +234,18 @@ async function route(e,r){const u=new URL(r.url),path=u.pathname,m=r.method;
  const user=await getUser(e,r);
  if(path==="/api/auth/password"&&m==="POST"){const b=await reqBody(r);if(!strongPassword(b.password))fail(400,"La contraseña debe tener al menos 8 caracteres.");await auth(e,"user","PUT",{password:b.password},getToken(r));return json({ok:true})}
  const userRpc=async(name,action,data={})=>{const result=await call(required(e,"SUPABASE_URL")+"/rest/v1/rpc/"+name,{method:"POST",headers:{apikey:required(e,"SUPABASE_PUBLISHABLE_KEY"),Authorization:"Bearer "+getToken(r),"Content-Type":"application/json"},body:JSON.stringify({p_action:action,p_data:data})});if(result?.error)fail(400,result.error);return result};
+ if(path==="/api/class-session"&&m==="POST"){
+  const b=await reqBody(r);if(!uuid(b.academy_id)||!uuid(b.class_id)||!["notes","attendance"].includes(b.action))fail(400,"Solicitud inválida");
+  const {a,m:member}=await tenant(e,user,b.academy_id,false,true);
+  if(!["owner","admin","instructor"].includes(member.role))fail(403,"Sin permiso para gestionar la clase");
+  if(b.action==="notes"){
+   const allowed=["Tul","Combate","Físico","Defensa"];
+   if(typeof b.notes!=="string"||b.notes.length>5000||!Array.isArray(b.tags)||b.tags.length>4||b.tags.some(t=>!allowed.includes(t))||new Set(b.tags).size!==b.tags.length)fail(400,"Revisa las notas y etiquetas");
+   return patchOne(e,"crm_classes",{academy_id:eq(a.id),id:eq(b.class_id)},{session_notes:b.notes.trim(),session_tags:b.tags});
+  }
+  if(!uuid(b.student_id)||!["unmarked","present","absent"].includes(b.status))fail(400,"Asistencia inválida");
+  return patchOne(e,"crm_bookings",{academy_id:eq(a.id),class_id:eq(b.class_id),student_id:eq(b.student_id)},{attendance_status:b.status});
+ }
  if(path==="/api/agenda-events"&&m==="POST"){const b=await reqBody(r);if(!uuid(b.academy_id)||!["list","create","edit"].includes(b.action))fail(400,"Solicitud inválida");const data={academy_id:b.academy_id};if(b.action!=="list"){if(!["championship","exam","seminar"].includes(b.event_type)||typeof b.starts_at!=="string"||!Number.isFinite(Date.parse(b.starts_at))||b.action==="edit"&&!uuid(b.id))fail(400,"Evento inválido");data.name=text(b.name);if(data.name.length<2)fail(400,"Nombre demasiado corto");data.event_type=b.event_type;data.starts_at=new Date(b.starts_at).toISOString();data.location=b.location?text(b.location,200):"";if(b.action==="edit")data.id=b.id}return json(await userRpc("crm_agenda_events",b.action,data),b.action==="create"?201:200)}
  if(path==="/api/portal/manage"&&m==="POST"){const b=await reqBody(r);if(!uuid(b.academy_id)||!["list","save","accept","reject"].includes(b.action))fail(400,"Solicitud inválida");return json(await userRpc("crm_portal_manage",b.action,b))}
  if(path==="/api/onboarding/status"&&m==="GET")return json(await userRpc("crm_onboarding","status"));

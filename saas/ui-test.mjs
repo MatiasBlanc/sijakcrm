@@ -130,7 +130,7 @@ vm.runInContext(`tab="Inicio";uiDetail=null;morePage=null;dash.crm_classes=[
  {id:"other",name:"Infantil",starts_at:"2098-01-02T23:00:00Z",capacity:15}];render()`,context);
 assert.equal((app.innerHTML.match(/Juvenil y adulto/g)||[]).length,1);assert.match(app.innerHTML,/data-id="next"/);assert.doesNotMatch(app.innerHTML,/data-id="later"/);assert.match(app.innerHTML,/1 ene/);
 vm.runInContext(`tab="Alumnos";dash.crm_students=[{id:"s1",name:"Zoe",email:"z@example.invalid"},{id:"s2",name:"Álvaro",email:"a@example.invalid"}];dash.dues=[{id:"due",student_id:"s1",status:"pending",amount:30000,due_on:uiDay(Date.now())},{id:"paid",student_id:"s2",status:"paid",amount:20000,due_on:uiDay(Date.now()),paid_at:new Date().toISOString(),method:"cash"}];render()`,context);
-assert.doesNotMatch(app.innerHTML,/student-filter|Por cobrar|Al día|Sin cuota/);assert.ok(app.innerHTML.indexOf("Álvaro")<app.innerHTML.indexOf("Zoe"));assert.match(app.innerHTML,/class="ui-add"[^>]*aria-label="Añadir alumno"[^>]*><svg/);assert.doesNotMatch(app.innerHTML,/<span>Añadir alumno<\/span>/);
+assert.doesNotMatch(app.innerHTML,/student-filter|Por cobrar|Al día|Sin cuota \(/);assert.ok(app.innerHTML.indexOf("Álvaro")<app.innerHTML.indexOf("Zoe"));assert.match(app.innerHTML,/class="ui-add"[^>]*aria-label="Añadir alumno"[^>]*><svg/);assert.doesNotMatch(app.innerHTML,/<span>Añadir alumno<\/span>/);
 vm.runInContext('studentSearch="alvaro";render()',context);assert.match(app.innerHTML,/Álvaro/);assert.doesNotMatch(app.innerHTML,/Zoe/);
 vm.runInContext('studentSearch="";tab="Finanzas";dash.assignments=[];render()',context);assert.match(app.innerHTML,/por vencer/);assert.match(app.innerHTML,/Historial de movimientos/);assert.match(app.innerHTML,/Planes y cobros/);assert.doesNotMatch(app.innerHTML,/data-id="paid"|finance-tab/);vm.runInContext('uiDetail={key:"finance-history"};render()',context);assert.equal((app.innerHTML.match(/data-id="paid"/g)||[]).length,1);
 vm.runInContext('dash.crm_subscriptions=[{id:"sub",kind:"student",student_id:"s2",status:"authorized",amount:25000}];dash.crm_payments=[{provider_id:"mp123",subscription_id:"sub",amount:25000,status:"approved",approved_at:new Date().toISOString()}];render()',context);assert.match(app.innerHTML,/data-ui="payment-detail" data-id="mp123"/);vm.runInContext('uiDetail={key:"payment-detail",id:"mp123"};render()',context);assert.match(app.innerHTML,/mp123/);
@@ -194,7 +194,7 @@ assert.equal(vm.runInContext("studentAge('2010-12-26','2026-12-26')",context),16
 assert.equal(vm.runInContext("studentAge(null,'2026-12-26')",context),null);
 assert.match(vm.runInContext("beltMark('Blanco punta amarilla · 9º Gup')",context),/linear-gradient.*#fff.*#e9bd29/);
 vm.runInContext(`tab='Alumnos';uiDetail=null;dash.crm_students[0].birth_date='2010-01-01';render()`,context);
-assert.match(app.innerHTML,/student-card-title.*Alumno.*años/);assert.match(app.innerHTML,/student-card-grade.*#295bbd.*Azul.*Taekwon-Do ITF/);assert.match(app.innerHTML,/student-card-grade.*#fff.*Blanco/);
+assert.match(app.innerHTML,/student-card-main.*Alumno.*años/);assert.match(app.innerHTML,/student-belt-stripe.*#295bbd.*#fff/);assert.match(app.innerHTML,/aria-label="Alumno.*Azul.*Taekwon-Do ITF.*Blanco/);
 vm.runInContext(`uiDetail={key:'edit-student',id:'student-belt'};render()`,context);assert.match(app.innerHTML,/name="birth_date"[^>]*value="2010-01-01"/);
 console.log('OK: edad automática, tarjeta con graduaciones y cinturones bicolor.');
 
@@ -306,3 +306,17 @@ assert.match(app.innerHTML,/Tarjeta de suscripción/);assert.match(app.innerHTML
 vm.runInContext('me.memberships[0].role="member";render()',context);
 assert.doesNotMatch(app.innerHTML,/data-action="manage-card"|data-action="remove-card"|data-action="add-membership-card"/);
 console.log("OK: inline card management, explicit plan selection, role restrictions and preserved payment history.");
+
+assert.equal(vm.runInContext('swipeDirection(70,4)',context),'pay');
+assert.equal(vm.runInContext('swipeDirection(-70,4)',context),'belt');
+assert.equal(vm.runInContext('swipeDirection(50,100)',context),null);
+vm.runInContext(`tab="Alumnos";uiDetail=null;me.memberships[0].role="owner";dash.academy.paid_until="2099-01-01";dash.crm_students=[{id:"swipe-s",name:"Ana Pérez",birth_date:"2010-01-01",belt_grades:{"Taekwon-Do ITF":"Azul"}}];dash.crm_classes=[{id:"swipe-c",name:"Juvenil",starts_at:"2027-01-16T14:00:00Z",capacity:10,session_notes:"Repasar formas",session_tags:["Tul"]}];dash.crm_bookings=[{class_id:"swipe-c",student_id:"swipe-s",attendance_status:"present"}];dash.dues=[{id:"new",student_id:"swipe-s",status:"pending",due_on:"2027-01-05",amount:30000},{id:"old",student_id:"swipe-s",status:"pending",due_on:"2026-12-05",amount:30000}];render()`,context);
+assert.match(app.innerHTML,/data-student-card/);assert.match(app.innerHTML,/data-student-pay="old"/);assert.doesNotMatch(app.innerHTML,/data-student-pay="new"/);assert.match(app.innerHTML,/años · Juvenil/);
+vm.runInContext('tab="Agenda";uiDetail={key:"class-detail",id:"swipe-c"};sessionView="Lista";render()',context);
+assert.match(app.innerHTML,/1 \/ 1 presentes/);assert.match(app.innerHTML,/data-ui="attendance"/);
+vm.runInContext('sessionView="Notas";render()',context);
+assert.match(app.innerHTML,/Repasar formas/);assert.match(app.innerHTML,/data-form="class-session-notes"/);assert.match(app.innerHTML,/value="Tul" checked/);
+vm.runInContext('uiDetail=null;agendaMode="Semana";agendaDay="2027-01-16";agendaFilter="Clases";render()',context);
+assert.match(app.innerHTML,/Juvenil/);assert.doesNotMatch(app.innerHTML,/Copa de verano/);
+vm.runInContext('agendaFilter="Eventos";render()',context);assert.doesNotMatch(app.innerHTML,/>.*Juvenil.*<\/strong>/);
+console.log("OK: swipe cards, oldest payable due, accessible belt labels, agenda filters, attendance and notes.");

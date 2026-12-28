@@ -373,3 +373,30 @@ try {
  assert.equal(captured.p_data.id,eid);
 } finally {globalThis.fetch=originalFetch}
 console.log('OK: authenticated event routes, validation and RLS RPC.');
+
+// Class sessions must scope every write to the authenticated academy.
+try {
+ const aid='22222222-2222-4222-8222-222222222222', cid='33333333-3333-4333-8333-333333333333', sid='44444444-4444-4444-8444-444444444444';
+ let role='instructor', captured, missing=false;
+ const testEnv={...env,SUPABASE_URL:'https://example.invalid',SUPABASE_PUBLISHABLE_KEY:'test',SUPABASE_SERVICE_ROLE_KEY:'test'};
+ globalThis.fetch=async(url,opt)=>{
+  const u=new URL(url);
+  if(u.pathname==='/auth/v1/user')return Response.json({id:'11111111-1111-4111-8111-111111111111',email_confirmed_at:'2026-12-27'});
+  if(u.pathname==='/rest/v1/academy_members')return Response.json([{role}]);
+  if(u.pathname==='/rest/v1/academies')return Response.json([{id:aid,paid_until:'2099-01-01'}]);
+  assert.equal(opt.method,'PATCH');assert.equal(u.searchParams.get('academy_id'),'eq.'+aid);
+  captured={path:u.pathname,params:u.searchParams,body:JSON.parse(opt.body)};
+  return Response.json(missing?[]:[{id:cid}]);
+ };
+ const session=(body,auth=true)=>worker.fetch(new Request(env.APP_ORIGIN+'/api/class-session',{method:'POST',headers:{origin:env.APP_ORIGIN,'content-type':'application/json',...(auth?{cookie:'sijak_session=mock'}:{})},body:JSON.stringify({academy_id:aid,class_id:cid,...body})}),testEnv);
+ assert.equal((await session({action:'notes',notes:'Nota',tags:[]},false)).status,401);
+ role='member';assert.equal((await session({action:'notes',notes:'Nota',tags:[]})).status,403);
+ role='instructor';assert.equal((await session({action:'notes',notes:'Nota',tags:['invalid']})).status,400);
+ assert.equal((await session({action:'notes',notes:' Nota ',tags:['Tul']})).status,200);
+ assert.equal(captured.path,'/rest/v1/crm_classes');assert.equal(captured.params.get('id'),'eq.'+cid);assert.deepEqual(captured.body,{session_notes:'Nota',session_tags:['Tul']});
+ assert.equal((await session({action:'attendance',student_id:sid,status:'invalid'})).status,400);
+ assert.equal((await session({action:'attendance',student_id:sid,status:'present'})).status,200);
+ assert.equal(captured.path,'/rest/v1/crm_bookings');assert.equal(captured.params.get('class_id'),'eq.'+cid);assert.equal(captured.params.get('student_id'),'eq.'+sid);assert.deepEqual(captured.body,{attendance_status:'present'});
+ missing=true;assert.equal((await session({action:'attendance',student_id:sid,status:'absent'})).status,404);
+}finally{globalThis.fetch=originalFetch}
+console.log('OK: scoped class session writes, instructor permissions, attendance and notes validation.');
