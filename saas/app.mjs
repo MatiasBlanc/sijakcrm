@@ -451,29 +451,60 @@ const studentCard=(a,s,today,classes=[],bookings=[],dues=[],mayPay=false)=>{
  const beltText=grades.length?grades.map(d=>s.belt_grades[d]+(disciplines.length>1?' · '+d:'')).join('; '):'Sin cinturón asignado';
  const belts=grades.length?grades.map(d=>beltMark(s.belt_grades[d]).replace('to right','to bottom')).join(''):'<span class="belt-mark" aria-hidden="true" style="background:#d8d9d1"></span>';
  const sub=[age===null?'Edad sin registrar':age+' años',groups.length?groups.join(' · '):'Sin categoría'].join(' · ');
- const pay=due?'<button type="button" class="student-pay-action" data-student-pay="'+esc(due.id)+'">'+navIcon('M5 12l4 4L19 6')+'<span>Registrar pago</span></button>':'<span class="student-no-pay">'+(mayPay?'Sin cuotas pendientes':'Pago no disponible')+'</span>';
+ const pay='<span class="student-swipe-hint">'+navIcon('M5 12l4 4L19 6')+'<span>'+ (due?'Registrar pago':mayPay?'Sin cuotas pendientes':'Pago no disponible')+'</span></span>';
  const gradePanel='<div class="student-belt-text">'+(grades.length?grades.map(d=>'<span><strong>'+esc(s.belt_grades[d])+'</strong>'+(disciplines.length>1?'<small>'+esc(d)+'</small>':'')+'</span>').join(''):'<span>Sin cinturón asignado</span>')+'</div>';
- return '<div class="student-swipe" data-student-card data-side="none"><div class="student-swipe-pay" data-student-panel="pay" hidden>'+pay+'</div><div class="student-swipe-belt" data-student-panel="belt" hidden>'+gradePanel+'</div><div class="student-swipe-front"><span class="student-belt-stripe" aria-hidden="true">'+belts+'</span><button type="button" class="student-card-main" data-ui="student-detail" data-id="'+esc(s.id)+'" aria-label="'+esc(s.name+' · '+sub+' · '+beltText)+'"><strong>'+esc(s.name)+'</strong><small>'+esc(sub)+'</small></button><button type="button" class="student-card-more" data-student-menu aria-label="Opciones de '+esc(s.name)+'" aria-expanded="false">'+navIcon('M5 12h.01 M12 12h.01 M19 12h.01')+'</button></div><div class="student-options" data-student-panel="menu" hidden>'+gradePanel+pay+'</div></div>';
+ return '<div class="student-swipe" data-student-card data-side="none"'+(due?' data-student-pay="'+esc(due.id)+'"':'')+'><div class="student-swipe-pay" data-student-panel="pay" hidden>'+pay+'</div><div class="student-swipe-belt" data-student-panel="belt" hidden>'+gradePanel+'</div><button type="button" class="student-swipe-front student-card-main" data-ui="student-detail" data-id="'+esc(s.id)+'" aria-label="'+esc(s.name+' · '+sub+' · '+beltText)+'"><span class="student-belt-stripe" aria-hidden="true">'+belts+'</span><span class="student-card-copy"><strong>'+esc(s.name)+'</strong><small>'+esc(sub)+'</small></span></button></div>';
 };
 function setStudentCardSide(card,side){
  if(!card)return;
  if(side!=='none')document.querySelectorAll?.('[data-student-card]').forEach(other=>{if(other!==card&&other.dataset.side!=='none')setStudentCardSide(other,'none')});
- card.dataset.side=side;card.querySelectorAll('[data-student-panel]').forEach(el=>{el.hidden=el.dataset.studentPanel!==side});
- card.querySelector('[data-student-menu]')?.setAttribute('aria-expanded',String(side!=='none'));
+ card.dataset.side=side;card.classList.remove('dragging');card.style.removeProperty('--swipe-x');
+ card.querySelectorAll('[data-student-panel]').forEach(el=>{el.hidden=el.dataset.studentPanel!==side});
 }
-let studentGesture=null,studentSwipeClick=null;
-document.addEventListener('pointerdown',e=>{studentSwipeClick=null;const card=e.target.closest('.student-swipe-front');if(!card||e.button!==0||e.target.closest('[data-student-menu]'))return;studentGesture={card:card.closest('[data-student-card]'),id:e.pointerId,x:e.clientX,y:e.clientY}});
-document.addEventListener('pointercancel',()=>{studentGesture=null});
-document.addEventListener('pointerup',e=>{const g=studentGesture;studentGesture=null;if(!g||g.id!==e.pointerId)return;const dir=swipeDirection(e.clientX-g.x,e.clientY-g.y);if(dir){setStudentCardSide(g.card,dir===g.card.dataset.side?'none':dir);studentSwipeClick={card:g.card,time:Date.now()}}});
+const swipeClamp=(value,width)=>Math.max(-width*.60,Math.min(width*.40,value));
+const swipeTarget=(initial,dx,dy)=>{const dir=swipeDirection(dx,dy);return !dir?initial:initial!=='none'&&dir!==initial?'none':dir};
+const swipeTab=(current,dx)=>{const i=navPages.findIndex(([name])=>name===current),next=i+(dx<0?1:-1);return i>=0&&next>=0&&next<navPages.length?navPages[next][0]:null};
+let studentGesture=null,navGesture=null,suppressSwipeClick=false;
+document.addEventListener('pointerdown',e=>{
+ suppressSwipeClick=false;
+ if(e.button!==0||e.isPrimary===false)return;
+ const front=e.target.closest('.student-swipe-front');
+ if(front){const card=front.closest('[data-student-card]'),width=card.clientWidth,initial=card.dataset.side;studentGesture={card,front,id:e.pointerId,x:e.clientX,y:e.clientY,width,initial,start:initial==='belt'?-width*.60:initial==='pay'?width*.40:0,active:false};return}
+ if(e.pointerType!=='touch'||!me||!dash||busy||uiDetail||morePage||!e.target.closest('main')||e.target.closest('input,textarea,select,dialog,[contenteditable],.workspace-nav,.ui-add-menu,[data-student-card],form,.ui-week,.ui-month,.section-nav,[role="dialog"]'))return;
+ if(e.clientX<20||e.clientX>window.innerWidth-20)return;
+ navGesture={id:e.pointerId,x:e.clientX,y:e.clientY};
+});
+document.addEventListener('pointermove',e=>{
+ const g=studentGesture;if(!g||g.id!==e.pointerId)return;
+ const dx=e.clientX-g.x,dy=e.clientY-g.y;
+ if(!g.active){
+  if(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)){studentGesture=null;return}
+  if(Math.abs(dx)<10||Math.abs(dx)<=Math.abs(dy)*1.35)return;
+  g.active=true;g.front.setPointerCapture?.(e.pointerId);g.card.classList.add('dragging');
+  document.querySelectorAll('[data-student-card]').forEach(other=>{if(other!==g.card&&other.dataset.side!=='none')setStudentCardSide(other,'none')});
+  g.card.querySelectorAll('[data-student-panel]').forEach(el=>{el.hidden=false});
+ }
+ g.card.style.setProperty('--swipe-x',swipeClamp(g.start+dx,g.width)+'px');
+});
+document.addEventListener('pointercancel',e=>{if(studentGesture?.id===e.pointerId){const g=studentGesture;studentGesture=null;setStudentCardSide(g.card,g.initial)}if(navGesture?.id===e.pointerId)navGesture=null});
+document.addEventListener('pointerup',e=>{
+ const g=studentGesture;
+ if(g?.id===e.pointerId){
+  studentGesture=null;const dx=e.clientX-g.x,dy=e.clientY-g.y,side=swipeTarget(g.initial,dx,dy);
+  if(g.active||side!==g.initial){suppressSwipeClick=true;setStudentCardSide(g.card,side==='pay'&&g.card.dataset.studentPay?'none':side);if(side==='pay'&&g.card.dataset.studentPay)openStudentPayment(g.card.dataset.studentPay)}
+  else setStudentCardSide(g.card,g.initial);
+  return;
+ }
+ const n=navGesture;if(!n||n.id!==e.pointerId)return;navGesture=null;
+ const dx=e.clientX-n.x,dy=e.clientY-n.y;
+ if(Math.abs(dx)>=72&&Math.abs(dx)>Math.abs(dy)*1.6){const next=swipeTab(tab,dx);suppressSwipeClick=true;if(next)uiGo(next)}
+});
 document.addEventListener('click',e=>{
+ if(suppressSwipeClick&&e.detail!==0){suppressSwipeClick=false;e.preventDefault();e.stopImmediatePropagation();return}
  const card=e.target.closest('[data-student-card]');
- if(studentSwipeClick&&Date.now()-studentSwipeClick.time<500&&studentSwipeClick.card===card&&e.detail!==0){studentSwipeClick=null;e.preventDefault();e.stopImmediatePropagation();return}
- if(e.target.closest('[data-student-menu]')){setStudentCardSide(card,card.dataset.side==='menu'?'none':'menu');return}
- const pay=e.target.closest('[data-student-pay]');if(pay){setStudentCardSide(card,'none');openStudentPayment(pay.dataset.studentPay);return}
- if(card&&card.dataset.side!=='none'&&e.target.closest('.student-card-main')){setStudentCardSide(card,'none');e.preventDefault();e.stopImmediatePropagation();return}
  if(!card)document.querySelectorAll?.('[data-student-card]').forEach(el=>{if(el.dataset.side!=='none')setStudentCardSide(el,'none')});
 },true);
-document.addEventListener('keydown',e=>{const card=e.target.closest('[data-student-card]');if(!card)return;if(e.key==='Escape')setStudentCardSide(card,'none');else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();setStudentCardSide(card,e.key==='ArrowRight'?'pay':'belt')}});
+document.addEventListener('keydown',e=>{const card=e.target.closest('[data-student-card]');if(!card)return;if(e.key==='Escape')setStudentCardSide(card,'none');else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();if(e.key==='ArrowRight'&&card.dataset.studentPay){setStudentCardSide(card,'none');openStudentPayment(card.dataset.studentPay)}else setStudentCardSide(card,e.key==='ArrowRight'?'pay':'belt')}});
 function openStudentPayment(id){
  if(busy||!isManager()||!(Date.parse(dash.academy.trial_until)>Date.now()||Date.parse(dash.academy.paid_until)>Date.now()))return;
  const due=dash.dues?.find(x=>x.id===id&&x.status==='pending');if(!due)return;
@@ -764,30 +795,31 @@ body.signed-in .student-card-grade{display:flex;align-items:center;gap:7px;font-
 body.signed-in .student-card-grade .belt-mark{display:inline-block;flex:0 0 32px;width:32px;height:12px;border-radius:2px;border:1px solid #90938a;box-sizing:border-box}
 body.signed-in .student-card-discipline{color:#656963;font-weight:400}
 body.signed-in .student-card-grades small{margin:0}
-body.signed-in .student-list{display:grid;gap:10px}
-body.signed-in .student-swipe{position:relative;overflow:hidden;border:1px solid #d8d9d1;border-radius:14px;background:#fff;isolation:isolate}
-body.signed-in .student-swipe-front{position:relative;display:flex;align-items:stretch;background:#fff;min-height:84px;transition:transform .18s ease;touch-action:pan-y;z-index:2}
-body.signed-in .student-belt-stripe{display:flex;flex-direction:column;flex:0 0 10px;border-right:1px solid #d8d9d1;overflow:hidden}
-body.signed-in .student-belt-stripe .belt-mark{display:block;flex:1;width:10px;min-height:8px;margin:0;border:0;border-radius:0}
-body.signed-in .student-card-main{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;background:none;color:#111213;border:0;flex:1;min-width:0;padding:14px 10px 14px 15px;gap:5px}
+body.signed-in main,body.signed-in #app{touch-action:pan-y pinch-zoom}
+body.signed-in main{min-height:calc(100svh - 64px)}
+body.signed-in .student-list{display:block;width:100%;gap:0;border-top:1px solid #d8d9d1}
+@media(max-width:720px){body.signed-in #ui-student-list{margin-left:-14px;margin-right:-14px}}
+body.signed-in .student-swipe{position:relative;overflow:hidden;border:0;border-bottom:1px solid #d8d9d1;border-radius:0;background:#fff;isolation:isolate;width:100%}
+body.signed-in .student-swipe-front{position:relative;display:flex;align-items:stretch;width:100%;background:#fff;min-height:78px;transition:transform .18s ease-out;touch-action:pan-y pinch-zoom;z-index:2;transform:translateX(var(--swipe-x,0px));user-select:none;-webkit-user-select:none}
+body.signed-in .student-swipe.dragging .student-swipe-front{transition:none}
+body.signed-in .student-belt-stripe{display:flex;flex-direction:column;flex:0 0 9px;border-right:1px solid #d8d9d1;overflow:hidden}
+body.signed-in .student-belt-stripe .belt-mark{display:block;flex:1;width:9px;min-height:8px;margin:0;border:0;border-radius:0}
+body.signed-in .student-card-main{flex-direction:row;justify-content:flex-start;text-align:left;color:#111213;border:0;border-radius:0;min-width:0;padding:0;gap:0;box-shadow:none}
+body.signed-in .student-card-copy{display:flex;flex:1;min-width:0;flex-direction:column;justify-content:center;align-items:flex-start;padding:14px 18px;gap:5px}
 body.signed-in .student-card-main strong{font-size:18px;line-height:1.2;letter-spacing:-.025em;overflow-wrap:anywhere;font-weight:650}
 body.signed-in .student-card-main small{font-size:13px;color:#555a50;line-height:1.35;overflow-wrap:anywhere}
-body.signed-in .student-card-more{background:none;border:0;min-width:44px;padding:8px;color:#555a50}
-body.signed-in .student-card-more svg{width:20px;height:20px}
+body.signed-in .student-card-main:focus-visible{outline:2px solid #111213;outline-offset:-3px}
 body.signed-in .student-swipe [hidden]{display:none!important}
-body.signed-in .student-swipe-pay,body.signed-in .student-swipe-belt{position:absolute;top:0;bottom:0;display:flex;align-items:stretch;overflow:auto}
-body.signed-in .student-swipe-pay{left:0;width:132px;background:#c6ff00;color:#111213}
-body.signed-in .student-swipe-belt{right:0;width:58%;background:#ebede5;padding:10px;align-items:center}
-body.signed-in .student-swipe[data-side=pay] .student-swipe-front{transform:translateX(132px)}
-body.signed-in .student-swipe[data-side=belt] .student-swipe-front{transform:translateX(-58%)}
-body.signed-in .student-pay-action{width:100%;background:#c6ff00;color:#111213;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:13px;font-weight:650;min-height:44px;padding:9px}
-body.signed-in .student-pay-action svg{width:20px;height:20px}
-body.signed-in .student-no-pay{font-size:13px;padding:10px;align-self:center;text-align:center}
-body.signed-in .student-belt-text{display:grid;gap:7px;font-size:13px;line-height:1.3;overflow-wrap:anywhere}
+body.signed-in .student-swipe-pay,body.signed-in .student-swipe-belt{position:absolute;top:0;bottom:0;display:flex;align-items:center;overflow:hidden}
+body.signed-in .student-swipe-pay{left:0;width:40%;background:#c6ff00;color:#111213;justify-content:center;text-align:center}
+body.signed-in .student-swipe-belt{right:0;width:60%;background:#ebede5;padding:10px 16px}
+body.signed-in .student-swipe[data-side=pay]{--swipe-x:40%}
+body.signed-in .student-swipe[data-side=belt]{--swipe-x:-60%}
+body.signed-in .student-swipe-hint{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:13px;font-weight:650;padding:9px}
+body.signed-in .student-swipe-hint svg{width:20px;height:20px}
+body.signed-in .student-belt-text{display:grid;gap:5px;font-size:13px;line-height:1.3;overflow-wrap:anywhere;max-height:100%;overflow:auto}
 body.signed-in .student-belt-text strong,body.signed-in .student-belt-text small{display:block}
 body.signed-in .student-belt-text small{color:#555a50}
-body.signed-in .student-options{padding:12px 15px;display:grid;gap:10px;border-top:1px solid #d8d9d1}
-body.signed-in .student-options .student-pay-action{border-radius:8px;flex-direction:row;gap:8px}
 .student-pay-sheet{position:fixed;inset:auto 0 0;width:min(100%,540px);max-width:100%;max-height:90svh;margin:0 auto;border:0;border-radius:20px 20px 0 0;padding:22px 20px max(22px,env(safe-area-inset-bottom));background:#fff;color:#111213;overflow:auto}
 .student-pay-sheet::backdrop{background:#11121366}.student-sheet-head{display:flex;justify-content:space-between;align-items:center;gap:10px}.student-sheet-head h2{margin:0;font-size:22px}.student-sheet-head button{height:44px;width:44px;background:none;color:#111213;border:0;font-size:25px}.student-sheet-amount{display:block;font-size:32px;margin:12px 0}.student-pay-sheet fieldset{display:grid;gap:6px;padding:0;border:0;margin:16px 0}.student-pay-sheet legend{font-weight:600}.student-pay-sheet label{display:flex;align-items:center;gap:10px;min-height:44px}.student-pay-sheet input[type=radio]{width:20px;height:20px;accent-color:#111213}.student-sheet-error{color:#9c2929;font-size:13px}.student-pay-sheet .ui-primary{width:100%;margin:0}
 @media(prefers-reduced-motion:reduce){body.signed-in .student-swipe-front{transition:none}}

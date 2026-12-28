@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 const app={innerHTML:"",addEventListener(){},querySelectorAll(){return[]},querySelector(){return null}};
 const account={innerHTML:""},status={textContent:""},academy={value:""};
 const classes=new Set();
-const document={createElement(){return{}},head:{append(){}},querySelector(s){return {'#app':app,'#status':status,'#account':account,'#academy':academy}[s]},addEventListener(){},body:{classList:{add(s){classes.add(s)},remove(s){classes.delete(s)}}}};
-const context=vm.createContext({document,Intl,Date,URL,console,clearInterval,setInterval});
+const listeners=[];
+const document={createElement(){return{}},head:{append(){}},querySelector(s){return {'#app':app,'#status':status,'#account':account,'#academy':academy}[s]},addEventListener(type,fn,capture){listeners.push({type,fn,capture})},body:{classList:{add(s){classes.add(s)},remove(s){classes.delete(s)}}}};
+const context=vm.createContext({document,Intl,Date,URL,console,clearInterval,setInterval,window:{innerWidth:390,scrollTo(){}}});
 const source=fs.readFileSync(new URL('./app.mjs',import.meta.url),'utf8').replace(/start\(\);\s*$/,'');
 vm.runInContext(source,context);
 vm.runInContext(`
@@ -320,3 +321,31 @@ vm.runInContext('uiDetail=null;agendaMode="Semana";agendaDay="2027-01-16";agenda
 assert.match(app.innerHTML,/Juvenil/);assert.doesNotMatch(app.innerHTML,/Copa de verano/);
 vm.runInContext('agendaFilter="Eventos";render()',context);assert.doesNotMatch(app.innerHTML,/>.*Juvenil.*<\/strong>/);
 console.log("OK: swipe cards, oldest payable due, accessible belt labels, agenda filters, attendance and notes.");
+
+// Verify pointer gesture state and routing, not just HTML strings.
+vm.runInContext('tab="Alumnos";uiDetail=null;morePage=null;render()',context);
+assert.doesNotMatch(app.innerHTML,/student-card-more|data-student-menu|student-options/);
+assert.match(app.innerHTML,/student-swipe-front student-card-main.*data-ui="student-detail"/);
+assert.equal(vm.runInContext('swipeTab("Alumnos",-100)',context),'Agenda');
+assert.equal(vm.runInContext('swipeTab("Alumnos",100)',context),'Inicio');
+assert.equal(vm.runInContext('swipeTab("Inicio",100)',context),null);
+const panels=['pay','belt'].map(p=>({dataset:{studentPanel:p},hidden:true}));
+const style={value:null,setProperty(k,v){this.value=v},removeProperty(){this.value=null}};
+const card={dataset:{side:'none',studentPay:'old'},clientWidth:390,style,classList:{add(){},remove(){}},querySelectorAll(){return panels}};
+const front={closest(s){return s==='[data-student-card]'?card:null},setPointerCapture(){}};
+const target={closest(s){if(s==='.student-swipe-front')return front;if(s==='[data-student-card]')return card;if(s==='[data-ui]')return {dataset:{ui:'student-detail',id:'swipe-s'}};return null}};
+document.querySelectorAll=()=>[card];
+context.opened=[];vm.runInContext('openStudentPayment=id=>opened.push(id)',context);
+function pointer(type,x,y,targetNode=target){const e={target:targetNode,button:0,isPrimary:true,pointerId:1,pointerType:'touch',clientX:x,clientY:y};for(const l of listeners.filter(x=>x.type===type))l.fn(e)}
+function tapEvent(){let blocked=false;const e={target,detail:1,preventDefault(){},stopImmediatePropagation(){blocked=true}};for(const l of listeners.filter(x=>x.type==='click').sort((a,b)=>Number(Boolean(b.capture))-Number(Boolean(a.capture)))){if(blocked)break;l.fn(e)}return blocked}
+pointer('pointerdown',80,200);pointer('pointermove',140,202);assert.equal(style.value,'60px');pointer('pointerup',190,202);assert.equal(card.dataset.side,'none');assert.deepEqual(context.opened,['old']);assert.equal(tapEvent(),true);
+pointer('pointerdown',80,200);pointer('pointerup',80,200);assert.equal(tapEvent(),false);assert.equal(vm.runInContext('uiDetail.key',context),'student-detail');
+vm.runInContext('uiDetail=null;render()',context);
+pointer('pointerdown',260,200);pointer('pointermove',140,202);pointer('pointerup',140,202);assert.equal(card.dataset.side,'belt');assert.equal(panels[1].hidden,false);assert.equal(tapEvent(),true);
+pointer('pointerdown',80,200);pointer('pointerup',80,200);assert.equal(tapEvent(),false);assert.equal(vm.runInContext('uiDetail.key',context),'student-detail');
+vm.runInContext('uiDetail=null;render()',context);
+const blank={closest(s){return s==='main'?{}:null}};
+pointer('pointerdown',280,160,blank);pointer('pointerup',140,162,blank);assert.equal(vm.runInContext('tab',context),'Agenda');
+pointer('pointerdown',80,160,blank);pointer('pointerup',220,160,blank);assert.equal(vm.runInContext('tab',context),'Alumnos');
+pointer('pointerdown',80,160,blank);pointer('pointerup',150,310,blank);assert.equal(vm.runInContext('tab',context),'Alumnos');
+console.log('OK: swipe follows finger, opens payment once, next tap opens detail, belt reveal and adjacent navigation without vertical-scroll conflict.');
