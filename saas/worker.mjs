@@ -88,15 +88,31 @@ async function replaceMembershipCard(e,a,b){const s=await managedPlatform(e,a),c
 
 const testCheckoutReady=e=>e.MP_TEST_MODE==='true'&&e.MP_LIVE_MODE!=='true'&&Boolean(e.MP_PLATFORM_PUBLIC_KEY&&e.MP_PLATFORM_ACCESS_TOKEN&&e.MP_PLATFORM_SELLER_ID&&e.MP_TEST_ACCESS_CODE&&Number(e.SAAS_PRICE_CLP)>0);
 function cardConsent(b){if(b.consent!==true)fail(400,'Debes autorizar la suscripción mensual.');if(typeof b.card_token_id!=='string'||!(/^[A-Za-z0-9_-]{16,200}$/).test(b.card_token_id))fail(400,'Token de tarjeta inválido.');return b.card_token_id}
+// Preserve the remaining SIJAK trial or already-paid access when contracting early.
+function membershipSchedule(a,now=Date.now()){
+ const until=Math.max(Date.parse(trialUntil(a))||0,Date.parse(a.paid_until)||0);
+ if(until<=now)return {days:0,notBefore:null};
+ const days=Math.ceil((until-now)/86400000);
+ if(days>730)fail(409,'El acceso vigente supera el plazo de programación. Contacta a soporte.');
+ return {days,notBefore:new Date(until).toISOString()};
+}
 async function embeddedSubscription(e,u,a,b){
  if(!embeddedReady(e))fail(503,'Facturación aún no disponible');
- if(Date.parse(trialUntil(a))>Date.now())fail(409,'Tu prueba gratuita sigue vigente');
- if(Date.parse(a.paid_until)>Date.now())fail(409,'Tu membresía está vigente');
+ const schedule=membershipSchedule(a);
  const plan=membershipPlan(e,b.membership_plan),card=cardConsent(b),amount=plan.price,payer=email(b.payer_email||u.email),merchant=e.MP_PLATFORM_SELLER_ID;
  if(await one(e,'crm_subscriptions',{academy_id:eq(a.id),kind:eq('platform'),status:'not.in.(cancelled,failed)'}))fail(409,'Ya existe una suscripción o solicitud. Revisa su estado antes de continuar.');
  const rows=await sb(e,'crm_subscriptions','POST',{academy_id:a.id,kind:'platform',student_id:null,plan_id:null,payer_email:payer,amount,merchant_id:merchant}),s=rows[0];
- const v=await mp(e.MP_PLATFORM_ACCESS_TOKEN,'/preapproval','POST',{reason:'SIJAK CRM '+plan.name,external_reference:s.id,payer_email:payer,card_token_id:card,auto_recurring:{frequency:1,frequency_type:'months',transaction_amount:amount,currency_id:'CLP'},back_url:base(e)+'/?payment=return',status:'authorized'},s.id);
+ const v=await mp(e.MP_PLATFORM_ACCESS_TOKEN,'/preapproval','POST',{reason:'SIJAK CRM '+plan.name,external_reference:s.id,payer_email:payer,card_token_id:card,auto_recurring:{frequency:1,frequency_type:'months',transaction_amount:amount,currency_id:'CLP',...(schedule.days?{free_trial:{frequency:schedule.days,frequency_type:'days'}}:{})},back_url:base(e)+'/?payment=return',status:'authorized'},s.id);
  if(!v.id||String(v.collector_id)!==merchant||String(v.external_reference)!==s.id||Number(v.auto_recurring?.transaction_amount)!==amount||v.auto_recurring?.currency_id!=='CLP'||!['authorized','pending'].includes(v.status))fail(502,'No se pudo verificar la suscripción. Consulta su estado antes de reintentar.');
+ if(schedule.days){
+  const next=Date.parse(v.next_payment_date),trial=v.auto_recurring?.free_trial;
+  const confirmed=Number.isFinite(next)?next>=Date.parse(schedule.notBefore):Number(trial?.frequency)===schedule.days&&trial?.frequency_type==='days';
+  if(!confirmed){
+   const cancelled=await mp(e.MP_PLATFORM_ACCESS_TOKEN,'/preapproval/'+encodeURIComponent(v.id),'PUT',{status:'cancelled'});
+   if(cancelled.status==='cancelled')await update(e,'crm_subscriptions',{id:eq(s.id)},{provider_id:String(v.id),status:'cancelled'});
+   fail(502,'Mercado Pago no confirmó la programación del primer cobro. Revisa el estado de tu suscripción.');
+  }
+ }
  await update(e,'crm_subscriptions',{id:eq(s.id)},{provider_id:String(v.id),status:v.status});
  return {status:v.status}; // Access is granted ONLY by the existing verified payment webhook.
 }
@@ -236,7 +252,7 @@ async function route(e,r){const u=new URL(r.url),path=u.pathname,m=r.method;
  if(path==="/api/referrals/code"&&m==="POST"){if(!uuid(b.student_id))fail(400,"Alumno inválido");return json(await referrals(e,"code",user.id,{academy_id:a.id,student_id:b.student_id}))}
  if(path==="/api/referrals/reject"&&m==="POST"){if(!uuid(b.lead_id))fail(400,"Solicitud inválida");return json(await referrals(e,"reject",user.id,{academy_id:a.id,lead_id:b.lead_id}))}
  if(path==="/api/dashboard"&&m==="GET"){let tables=["crm_students","crm_plans","crm_classes","crm_bookings","crm_subscriptions","crm_payments"];let [data,connection]=await Promise.all([Promise.all(tables.map(t=>dbGet(e,t,{academy_id:eq(a.id),limit:"1000"}))),one(e,"crm_mp_connections",{academy_id:eq(a.id),select:"academy_id"})]);return json({academy:{...a,trial_until:trialUntil(a)},...Object.fromEntries(tables.map((t,i)=>[t,data[i]])),connected:!!connection})}
- if(path==='/api/membership/checkout'&&m==='GET'){await tenant(e,user,a.id,true);if(!embeddedReady(e))fail(503,'Facturación aún no disponible');if(hasAccess(a))fail(409,'Tu acceso sigue vigente');if(await one(e,'crm_subscriptions',{academy_id:eq(a.id),kind:eq('platform'),status:'not.in.(cancelled,failed)'}))fail(409,'Ya existe una suscripción o solicitud. Revisa su estado.');return json({public_key:e.MP_PLATFORM_PUBLIC_KEY,price:membershipPlan(e,u.searchParams.get('plan')||'dojo').price,payer_email:user.email})}
+ if(path==='/api/membership/checkout'&&m==='GET'){await tenant(e,user,a.id,true);if(!embeddedReady(e))fail(503,'Facturación aún no disponible');if(await one(e,'crm_subscriptions',{academy_id:eq(a.id),kind:eq('platform'),status:'not.in.(cancelled,failed)'}))fail(409,'Ya existe una suscripción o solicitud. Revisa su estado.');const plan=membershipPlan(e,u.searchParams.get('plan')||'dojo'),schedule=membershipSchedule(a);return json({public_key:e.MP_PLATFORM_PUBLIC_KEY,price:plan.price,plan_name:plan.name,payer_email:user.email,first_charge_not_before:schedule.notBefore})}
  if(path==='/api/membership/card'&&m==='GET'){await tenant(e,user,a.id,true);const s=await managedPlatform(e,a);return json({public_key:e.MP_PLATFORM_PUBLIC_KEY,price:s.amount,payer_email:s.payer_email})}
  if(path==='/api/membership/card'&&m==='POST')return json(await replaceMembershipCard(e,a,b));
  if(path==='/api/membership/checkout'&&m==='POST')return json(await embeddedSubscription(e,user,a,b));

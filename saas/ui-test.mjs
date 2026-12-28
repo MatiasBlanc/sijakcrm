@@ -281,3 +281,13 @@ const f={elements:{item_choice:item,due_on:due},querySelectorAll:()=>boxes,query
 testAssign(f,item);assert.equal(boxes[0].disabled,true);assert.equal(boxes[0].checked,false);assert.equal(due.min,'2027-01-01');assert.equal(selectors['[data-assign-summary]'].textContent,'1 seleccionados');
 item.value='charge:specific-1';testAssign(f,item);assert.equal(boxes[0].disabled,false);assert.equal(due.min,'');all.checked=true;testAssign(f,all);assert.ok(boxes.every(x=>x.checked));assert.equal(selectors['[data-assign-summary]'].textContent,'2 seleccionados');
 console.log('OK: direct creation and assignment forms, type switching, eligibility and select all.');
+
+// Recommended paid plan appears first, and a trial does not block contracting.
+vm.runInContext('tab="Más";uiDetail=null;morePage="plans";billingEnabled=true;dash.academy.trial_until=new Date(Date.now()+20*86400000).toISOString();dash.academy.paid_until="2000-01-01";dash.crm_subscriptions=[];render()',context);
+assert.match(app.innerHTML,/class="billing-option recommended"/);
+assert.match(app.innerHTML,/Recomendada/);
+assert.ok(app.innerHTML.indexOf('<h2>Academia</h2>')<app.innerHTML.indexOf('<h2>Dojo</h2>'));
+assert.equal((app.innerHTML.match(/data-action="subscribe-platform"/g)||[]).length,2);
+assert.match(app.innerHTML,/Conservas el acceso vigente/);
+assert.doesNotMatch(app.innerHTML,/Puedes contratar al terminar/);
+console.log("OK: recommended Academia first and early purchase during trial.");
