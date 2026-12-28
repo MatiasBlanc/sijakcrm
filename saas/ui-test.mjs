@@ -175,11 +175,11 @@ assert.equal((await (await vm.runInContext('authFetch("login",{})',context)).jso
 console.log('OK: autocompletado sin eventos de teclado, timeout y reconexión de login.');
 
 vm.runInContext('me={email:"test@example.invalid",price:15000,memberships:[{role:"owner",academies:{id:dash.academy.id}}]};tab="Más";morePage="membership";billingEnabled=true;dash.academy.paid_until="2099-01-01";dash.crm_subscriptions=[{id:"sub",kind:"platform",provider_id:"mp",status:"authorized",amount:15000}];render()',context);
-assert.match(app.innerHTML,/Mejorar o cambiar plan/);assert.match(app.innerHTML,/data-page="cards"/);assert.match(app.innerHTML,/Cancelar renovación/);
+assert.match(app.innerHTML,/Mejorar o cambiar plan/);assert.match(app.innerHTML,/data-page="cards"/);assert.match(app.innerHTML,/Cancelar suscripción/);
 vm.runInContext('morePage="cards";render()',context);assert.match(app.innerHTML,/data-action="manage-card"/);
 vm.runInContext('dash.crm_payments=[{subscription_id:"sub",amount:15000,status:"approved",approved_at:"2026-12-25"}];morePage="billingHistory";render()',context);assert.match(app.innerHTML,/Pagado/);assert.doesNotMatch(app.innerHTML,/Aún no hay pagos/);
-vm.runInContext('morePage="plans";render()',context);assert.match(app.innerHTML,/data-action="switch-membership"/);assert.match(app.innerHTML,/Plan actual/);
-vm.runInContext('me.memberships[0].role="member";render()',context);assert.doesNotMatch(app.innerHTML,/data-action="switch-membership"/);
+vm.runInContext('morePage="plans";render()',context);assert.match(app.innerHTML,/data-action="switch-membership"/);assert.match(app.innerHTML,/Plan actual/);assert.match(app.innerHTML,/class="billing-cancel" data-action="cancel" data-id="sub">Cancelar suscripción/);
+vm.runInContext('me.memberships[0].role="member";render()',context);assert.doesNotMatch(app.innerHTML,/data-action="switch-membership"/);assert.doesNotMatch(app.innerHTML,/data-action="cancel"/);
 
 // Graduation management: separate ranks, academy catalog, instructor rights.
 vm.runInContext(`me.memberships[0].role='owner';dash.academy.disciplines=['Taekwon-Do ITF','Jiu-jitsu brasileño (BJJ)'];dash.academy.belt_catalogs={'Taekwon-Do ITF':['Blanco','Azul','Negro']};dash.crm_students=[{id:'student-belt',name:'Alumno',email:'test@example.invalid',belt_grades:{'Taekwon-Do ITF':'Azul','Jiu-jitsu brasileño (BJJ)':'Blanco'}}];tab='Alumnos';uiDetail={key:'student-detail',id:'student-belt'};render()`,context);
@@ -291,3 +291,10 @@ assert.equal((app.innerHTML.match(/data-action="subscribe-platform"/g)||[]).leng
 assert.match(app.innerHTML,/Conservas el acceso vigente/);
 assert.doesNotMatch(app.innerHTML,/Puedes contratar al terminar/);
 console.log("OK: recommended Academia first and early purchase during trial.");
+
+// Cancellation is offered only for a linked subscription, and is hidden after cancellation.
+assert.doesNotMatch(app.innerHTML,/Cancelar suscripción/);
+vm.runInContext('dash.crm_subscriptions=[{id:"sub",kind:"platform",provider_id:"mp",status:"cancelled",amount:44990}];morePage="membership";render()',context);
+assert.doesNotMatch(app.innerHTML,/data-action="cancel"/);
+assert.match(app.innerHTML,/Ver planes/);
+console.log("OK: discreet cancel action in plans and membership, restricted by role and subscription status.");
