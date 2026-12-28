@@ -363,3 +363,19 @@ const modeChange=listeners.filter(x=>x.type==='change');
 for(const fn of modeChange)fn.fn({target:{id:'agenda-view-mode',value:'Mes',matches(){return false},closest(){return null}}});
 assert.equal(vm.runInContext('agendaMode',context),'Mes');
 console.log('OK: agenda mode control changes the selected view.');
+
+// Multi-instructor presentation and selection, retaining flat agenda rows.
+vm.runInContext(`tab="Agenda";agendaMode="Semana";agendaDay="2027-01-16";uiDetail=null;dash.instructors=[{id:"i1",name:"Juan Mora",role:"owner"},{id:"i2",name:"Sofía Rojas",role:"instructor"},{id:"i3",name:"Ana García",role:"instructor"}];dash.crm_classes[0].instructor_ids=["i1","i2","i3"];render()`,context);
+assert.match(app.innerHTML,/id="ui-agenda-date"/);
+assert.match(app.innerHTML,/agenda-week-nav.*agenda-prev.*ui-week.*agenda-next/);
+assert.match(app.innerHTML,/Juan M\., Sofía R\. \+1/);
+assert.match(app.innerHTML,/instructor-avatars/);
+vm.runInContext('uiDetail={key:"class-detail",id:"swipe-c"};render()',context);
+assert.match(app.innerHTML,/Juan Mora, Sofía Rojas, Ana García/);
+vm.runInContext('uiDetail={key:"edit-class",id:"swipe-c"};render()',context);
+assert.match(app.innerHTML,/name="instructor_ids" value="i1" checked/);
+assert.match(app.innerHTML,/name="instructor_ids" value="i3" checked/);
+vm.runInContext('uiDetail={key:"new-class"};render()',context);
+assert.match(app.innerHTML,/name="instructor_ids" value="i2"/);
+assert.doesNotMatch(app.innerHTML,/name="instructor_ids" value="i2" checked/);
+console.log("OK: several instructors per class, names in detail and compact initial avatars.");

@@ -400,3 +400,28 @@ try {
  missing=true;assert.equal((await session({action:'attendance',student_id:sid,status:'absent'})).status,404);
 }finally{globalThis.fetch=originalFetch}
 console.log('OK: scoped class session writes, instructor permissions, attendance and notes validation.');
+
+try {
+ const aid='22222222-2222-4222-8222-222222222222', uid='11111111-1111-4111-8111-111111111111', iid='33333333-3333-4333-8333-333333333333', other='44444444-4444-4444-8444-444444444444';
+ let captured, role='owner';
+ const testEnv={...env,SUPABASE_URL:'https://example.invalid',SUPABASE_PUBLISHABLE_KEY:'test',SUPABASE_SERVICE_ROLE_KEY:'test'};
+ globalThis.fetch=async(url,opt)=>{
+  const u=new URL(url);
+  if(u.pathname==='/auth/v1/user')return Response.json({id:uid,email_confirmed_at:'2026-12-27'});
+  if(u.pathname==='/rest/v1/academy_members')return Response.json(u.searchParams.has('role')?[{user_id:uid},{user_id:iid}]:[{role}]);
+  if(u.pathname==='/rest/v1/academies')return Response.json([{id:aid,paid_until:'2099-01-01'}]);
+  if(u.pathname==='/rest/v1/rpc/crm_instructor_roster'){assert.equal(opt.headers.Authorization,'Bearer mock');return Response.json([{id:uid,name:'Juan',role}])}
+  captured=JSON.parse(opt.body);
+  return Response.json(u.pathname.endsWith('crm_edit_class')?{ok:true}:captured);
+ };
+ const send=(path,body)=>worker.fetch(new Request(env.APP_ORIGIN+'/api/'+path,{method:body?'POST':'GET',headers:{origin:env.APP_ORIGIN,'content-type':'application/json',cookie:'sijak_session=mock'},...(body?{body:JSON.stringify({academy_id:aid,name:'Juvenil',capacity:20,starts_at:'2027-01-16T20:00:00Z',...body})}:{})}),testEnv);
+ assert.equal((await send('class-instructors?academy='+aid)).status,200);
+ assert.equal((await send('classes',{instructor_ids:[uid,iid]})).status,201);
+ assert.deepEqual(captured[0].instructor_ids,[uid,iid]);
+ assert.equal((await send('classes',{instructor_ids:[other]})).status,400);
+ assert.equal((await send('classes',{instructor_ids:[uid,uid]})).status,400);
+ assert.equal((await send('classes/edit',{id:other,instructor_ids:[]})).status,200);
+ assert.deepEqual(captured.p_instructor_ids,[]);
+ role='instructor';assert.equal((await send('classes',{instructor_ids:[iid]})).status,403);
+}finally{globalThis.fetch=originalFetch}
+console.log("OK: instructor roster authorization, multiple assignments, foreign and duplicate rejection, clearing and role restrictions.");
