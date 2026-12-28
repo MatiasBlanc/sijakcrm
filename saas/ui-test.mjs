@@ -379,3 +379,18 @@ vm.runInContext('uiDetail={key:"new-class"};render()',context);
 assert.match(app.innerHTML,/name="instructor_ids" value="i2"/);
 assert.doesNotMatch(app.innerHTML,/name="instructor_ids" value="i2" checked/);
 console.log("OK: several instructors per class, names in detail and compact initial avatars.");
+
+// Student detail emphasizes debt and actual bookings, not demographic metadata or capacity.
+vm.runInContext('tab="Alumnos";uiDetail={key:"student-detail",id:"swipe-s"};dash.crm_students[0].phone="944444444";dash.crm_students[0].email="ana@example.invalid";dash.dues.push({id:"paid-fragment",student_id:"swipe-s",status:"paid",due_on:"2026-12-05",amount:10000,paid_at:"2026-12-05T18:00:00Z",method:"cash",parent_due_id:"old"});render()',context);
+assert.match(app.innerHTML,/data-ui="quick-student-pay" data-id="old"/);
+assert.match(app.innerHTML,/data-ui="student-payment-history"/);
+assert.match(app.innerHTML,/details class="detail-personal"/);
+assert.match(app.innerHTML,/Enviar recordatorio/);
+assert.doesNotMatch(app.innerHTML,/1 inscrito/);
+vm.runInContext('uiDetail={key:"student-payment-history",id:"swipe-s"};render()',context);
+assert.match(app.innerHTML,/Abono/);assert.match(app.innerHTML,/Efectivo/);
+vm.runInContext('tab="Agenda";uiDetail={key:"class-detail",id:"swipe-c"};sessionView="Lista";dash.crm_bookings[0].attendance_status="unmarked";render()',context);
+assert.match(app.innerHTML,/Asistencia/);assert.match(app.innerHTML,/data-ui="attendance-all"/);
+assert.match(app.innerHTML,/session-ranks/);
+assert.match(app.innerHTML,/11:00/);assert.doesNotMatch(app.innerHTML,/Juvenil, /);
+console.log("OK: compact class and student details, oldest debt, partial history and attendance elements.");
