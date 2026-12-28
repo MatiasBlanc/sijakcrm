@@ -419,3 +419,21 @@ await pending;
 assert.equal(vm.runInContext('dash.dues[0].id',context),'b-due');
 context.originalApi=originalApi;vm.runInContext('api=originalApi',context);
 console.log("OK: delayed fees response cannot overwrite another academy.");
+
+// Agenda secondary requests only run when needed, and are shared across renders.
+let resolveEvents,resolveInstructors;
+context.eventResponse=new Promise(r=>resolveEvents=r);
+context.instructorResponse=new Promise(r=>resolveInstructors=r);
+context.agendaCalls=[];
+vm.runInContext(`me={email:'test@example.invalid',memberships:[{role:'owner',academies:{id:'b',name:'B'}}]};academy='b';dash={academy:{id:'b',name:'B',paid_until:'2099-01-01'},crm_students:[],crm_plans:[],crm_classes:[],crm_bookings:[],crm_subscriptions:[],crm_payments:[],dues:[],assignments:[]};agendaLoads.set(dash,{});uiDetail=null;tab='Inicio';api=(path)=>{agendaCalls.push(path);return path==='agenda-events'?eventResponse:instructorResponse};render()`,context);
+assert.equal(context.agendaCalls.length,0);
+vm.runInContext('tab="Agenda";render();render()',context);
+assert.equal(context.agendaCalls.length,2);assert.match(app.innerHTML,/Cargando agenda/);
+vm.runInContext('tab="Alumnos";render()',context);
+resolveEvents([]);resolveInstructors([]);
+await vm.runInContext('agendaLoads.get(dash).promise',context);
+assert.match(app.innerHTML,/Buscar alumno|Sin alumnos/);assert.doesNotMatch(app.innerHTML,/Cargando agenda/);
+vm.runInContext('tab="Agenda";render()',context);
+assert.equal(context.agendaCalls.length,2);assert.doesNotMatch(app.innerHTML,/Cargando agenda/);
+vm.runInContext('api=originalApi',context);
+console.log("OK: agenda extras load on demand once and never replace another view.");

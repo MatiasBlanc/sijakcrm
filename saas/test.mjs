@@ -265,6 +265,8 @@ try{
  };
  const without=await worker.fetch(new Request(env.APP_ORIGIN+'/api/bootstrap'),proxyEnv);assert.equal((await without.json()).me,null);assert.equal(calls.length,0);
  const boot=await worker.fetch(new Request(env.APP_ORIGIN+'/api/bootstrap?academy='+aid,{headers:{cookie:'sijak_session=mock'}}),proxyEnv);assert.equal(boot.status,200);assert.equal((await boot.json()).dashboard.academy.id,aid);assert.deepEqual(calls,['/auth/v1/user','rpc/crm_dashboard_bootstrap']);assert.deepEqual(captured,{p_user:uid,p_academy:aid});assert.match(boot.headers.get('server-timing'),/auth;dur=.*db;dur=/);
+ calls=[];const refresh=await worker.fetch(new Request(env.APP_ORIGIN+'/api/dashboard?academy='+aid,{headers:{cookie:'sijak_session=mock'}}),proxyEnv);assert.equal(refresh.status,200);assert.equal((await refresh.json()).academy.id,aid);assert.deepEqual(calls,['/auth/v1/user','rpc/crm_dashboard_bootstrap']);
+ const denied=await worker.fetch(new Request(env.APP_ORIGIN+'/api/dashboard?academy=00000000-0000-4000-8000-000000000099',{headers:{cookie:'sijak_session=mock'}}),proxyEnv);assert.equal(denied.status,403);
  const formData={name:'Academia demo',country:'Chile',city:'Coquimbo',student_range:'1–20',disciplines:['Boxeo'],logo_data:demoLogo};
  assert.equal((await editRequest('academies',formData)).status,201);assert.equal(captured.p_logo_data,demoLogo);
  assert.equal((await editRequest('academies',{...formData,referral_code:'a'.repeat(32)})).status,201);assert.equal(captured.p_data.logo_data,demoLogo);
