@@ -31,7 +31,7 @@ vm.runInContext('morePage="academy";render()',context);assert.match(app.innerHTM
 vm.runInContext('morePage="account";render()',context);assert.match(app.innerHTML,/Cerrar sesión/);assert.match(app.innerHTML,/test@example.invalid/);
 vm.runInContext('morePage="membership";render()',context);assert.match(app.innerHTML,/Historial de pagos/);assert.doesNotMatch(app.innerHTML,/Mi cuenta/);
 vm.runInContext('merchantBillingEnabled=true;morePage="mp";render()',context);assert.match(app.innerHTML,/data-action="connect"/);
-vm.runInContext('morePage="whatsapp";render()',context);assert.match(app.innerHTML,/Próximamente/);assert.doesNotMatch(app.innerHTML,/data-action="connect"/);
+vm.runInContext('morePage="whatsapp";render()',context);assert.match(app.innerHTML,/WhatsApp de tu academia/);assert.doesNotMatch(app.innerHTML,/data-action="connect"/);
 vm.runInContext('morePage=null;render()',context);assert.match(app.innerHTML,/aria-label="Opciones de Más"/);
 vm.runInContext('authUI()',context);assert.ok(!classes.has('signed-in'));assert.doesNotMatch(app.innerHTML,/workspace-nav/);
 const html=fs.readFileSync(new URL('./index.html',import.meta.url),'utf8');
@@ -444,3 +444,10 @@ assert.equal(askTest('Cuotas vencidas').actions.length,0);
 assert.equal(askTest('Cuotas vencidas',true,false).actions.length,0);
 assert.equal(askTest('Registrar transferencia',true,true).actions[0][2],'d');
 console.log('OK: public assistant capacity, plans, permission boundaries and payment review.');
+
+assert.equal(vm.runInContext("waLink('javascript:bad','Escuela')",context),'');
+assert.match(vm.runInContext("waLink('56912345678','Escuela')",context),/wa\.me\/56912345678/);
+assert.match(vm.runInContext("academyResult({slug:'test',name:'<probe>',city:'Coquimbo',sports:[],price:null})",context),/\&lt;probe\&gt;/);
+assert.match(vm.runInContext("csvContent([['=2+3']])",context),/'=2/);
+assert.match(vm.runInContext("studentOverview({active:true,classes:[{available:0,booked:false}],dues:[]})",context),/data-student-book="wait"/);
+console.log('OK: public contact, escaping, CSV formulas and class queue.');
