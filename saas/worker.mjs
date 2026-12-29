@@ -209,6 +209,25 @@ async function route(e,r){const u=new URL(r.url),path=u.pathname,m=r.method;
  if(path==="/api/health"){const configured=!!(e.SUPABASE_URL&&e.SUPABASE_PUBLISHABLE_KEY&&(e.SUPABASE_SERVICE_ROLE_KEY||e.SUPABASE_PROXY_URL&&e.SUPABASE_PROXY_SECRET));let database=false;if(configured)try{await sb(e,"academies?select=id&limit=0");database=true}catch{}return json({service:"sijakCRM",configured,database,google:e.GOOGLE_AUTH_ENABLED==="true",billing:billingReady(e),merchantBilling:merchantReady(e)});}
  if(path==='/api/membership/test-checkout'&&m==='GET'){if(!testCheckoutReady(e))fail(503,'Prueba de facturación no configurada');await verifiedTestSeller(e);return json({public_key:e.MP_PLATFORM_PUBLIC_KEY,price:membershipPlan(e,u.searchParams.get('plan')||'dojo').price,payer_email:await testBuyerHint(e),test:true})}
  if(path==='/api/membership/test-checkout'&&m==='POST'){if(r.headers.get('origin')!==base(e))fail(403,'Origen inválido');const b=await reqBody(r);let authorized=false;if(b.academy_id&&getToken(r)){const user=await getUser(e,r);await tenant(e,user,b.academy_id,true);authorized=true}return json(await testEmbeddedSubscription(e,b,authorized))}
+ if(path==="/api/discover"&&m==="GET"){return json(await call(required(e,"SUPABASE_URL")+"/rest/v1/rpc/crm_discover_academies",{method:"POST",headers:{apikey:required(e,"SUPABASE_PUBLISHABLE_KEY"),"Content-Type":"application/json"},body:JSON.stringify({p_query:String(u.searchParams.get("q")||"").slice(0,80)})}))}
+ if(path==="/api/assistant"&&m==="POST"){
+  if(r.headers.get("origin")!==base(e))fail(403,"Origen inválido");
+  const b=await reqBody(r),q=text(b.question,180);
+  let allowed,subject;
+  if(b.academy_id){const user=await getUser(e,r);const {m:member}=await tenant(e,user,b.academy_id,false,true);allowed=["help","schedule","price","absence",...(["owner","admin"].includes(member.role)?["debt","receipt","card"]:[])];subject="user:"+user.id}
+  else{const slug=String(b.slug||"");if(!/^[a-z0-9][a-z0-9-]{2,59}$/.test(slug))fail(404,"Página no disponible");
+   const v=await call(required(e,"SUPABASE_URL")+"/rest/v1/rpc/crm_portal_public",{method:"POST",headers:{apikey:required(e,"SUPABASE_PUBLISHABLE_KEY"),"Content-Type":"application/json"},body:JSON.stringify({p_action:"read",p_data:{slug}})});
+   if(!v||v.error)fail(404,"Página no disponible");allowed=["help","schedule","reserve","price","contact"];subject="public:"+(r.headers.get("cf-connecting-ip")||"unknown")
+  }
+  if(!e.SIJAK_ASSISTANT)return json({engine:"local"});
+  // No academy records, names, balances, or credentials are sent to the model.
+  const sanitized=q.replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g,"[correo]").replace(/\+?\d[\d .()-]{6,}\d/g,"[número]");
+  const key=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(subject+":"+String(e.SUPABASE_PROXY_SECRET||"sijak")))),x=>x.toString(16).padStart(2,"0")).join("");
+  try{const result=await e.SIJAK_ASSISTANT.fetch("https://assistant.internal/classify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({q:sanitized,allowed,previous:b.previous,key})});
+   if(!result.ok)return json({engine:"local",limited:result.status===429});
+   const v=await result.json();return json({engine:"ai",intent:allowed.includes(v.intent)?v.intent:"help",period:["any","today","tomorrow","week"].includes(v.period)?v.period:"any"});
+  }catch{return json({engine:"local"})}
+ }
  if(path==="/api/portal/public"&&(m==="GET"||m==="POST")){
   if(m==="POST"&&r.headers.get("origin")!==base(e))fail(403,"Origen inválido");
   const b=m==="GET"?{slug:u.searchParams.get("slug")}:await reqBody(r);
@@ -258,6 +277,7 @@ async function route(e,r){const u=new URL(r.url),path=u.pathname,m=r.method;
   return json(await userRpc("crm_class_session",b.action,data));
  }
  if(path==="/api/agenda-events"&&m==="POST"){const b=await reqBody(r);if(!uuid(b.academy_id)||!["list","create","edit"].includes(b.action))fail(400,"Solicitud inválida");const data={academy_id:b.academy_id};if(b.action!=="list"){if(!["championship","exam","seminar"].includes(b.event_type)||typeof b.starts_at!=="string"||!Number.isFinite(Date.parse(b.starts_at))||b.action==="edit"&&!uuid(b.id))fail(400,"Evento inválido");data.name=text(b.name);if(data.name.length<2)fail(400,"Nombre demasiado corto");data.event_type=b.event_type;data.starts_at=new Date(b.starts_at).toISOString();data.location=b.location?text(b.location,200):"";if(b.action==="edit")data.id=b.id}return json(await userRpc("crm_agenda_events",b.action,data),b.action==="create"?201:200)}
+ if(path==="/api/student-portal"&&(m==="GET"||m==="POST")){const b=m==="GET"?{action:"my"}:await reqBody(r);if(!["my","grant","revoke","book","cancel"].includes(b.action)||b.action!=="my"&&(!uuid(b.academy_id)||!uuid(b.student_id))||["book","cancel"].includes(b.action)&&!uuid(b.class_id))fail(400,"Solicitud inválida");return json(await userRpc("crm_student_portal",b.action,b))}
  if(path==="/api/portal/manage"&&m==="POST"){const b=await reqBody(r);if(!uuid(b.academy_id)||!["list","save","accept","reject"].includes(b.action))fail(400,"Solicitud inválida");return json(await userRpc("crm_portal_manage",b.action,b))}
  if(path==="/api/onboarding/status"&&m==="GET")return json(await userRpc("crm_onboarding","status"));
  if(path==="/api/onboarding/academy"&&m==="POST"){const b=await reqBody(r);return json(await userRpc("crm_onboarding","owner",{name:text(b.name),city:text(b.city,100),phone:b.contact_phone||"",referral_code:b.referral_code||""}),201)}

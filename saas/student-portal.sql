@@ -1,112 +1,68 @@
--- SIJAK CRM: opt-in public academy profiles and moderated requests.
-begin;
-create table if not exists public.crm_portal_profiles (
- academy_id uuid primary key references public.academies(id) on delete cascade,
- slug text not null unique check (slug ~ '^[a-z0-9][a-z0-9-]{2,59}$'),
- published boolean not null default false,
- description text not null default '' check (length(description)<=1000),
- address text not null default '' check (length(address)<=200),
- contact text not null default '' check (length(contact)<=254),
- show_prices boolean not null default false
+-- Explicit grants: only academy managers can link a verified account to a student.
+create table if not exists crm_private.student_access (
+ academy_id uuid not null, student_id uuid not null, user_id uuid not null references auth.users(id) on delete cascade,
+ granted_at timestamptz not null default now(), primary key (academy_id,student_id),
+ foreign key (academy_id,student_id) references public.crm_students(academy_id,id) on delete cascade
 );
-create table if not exists public.crm_portal_requests (
- id uuid primary key default gen_random_uuid(),
- academy_id uuid not null references public.academies(id) on delete cascade,
- class_id uuid not null,
- name text not null check(length(name) between 2 and 120),
- email text not null check(length(email) between 3 and 254),
- phone text not null default '' check(length(phone)<=30),
- status text not null default 'pending' check(status in ('pending','accepted','rejected')),
- created_at timestamptz not null default now(),
- foreign key(academy_id,class_id) references public.crm_classes(academy_id,id) on delete cascade
-);
-create unique index if not exists crm_portal_request_pending on public.crm_portal_requests(class_id,email) where status='pending';
-create index if not exists crm_portal_request_academy_date on public.crm_portal_requests(academy_id,created_at desc);
-alter table public.crm_portal_profiles enable row level security;
-alter table public.crm_portal_requests enable row level security;
-revoke all on public.crm_portal_profiles,public.crm_portal_requests from public,anon,authenticated;
-grant all on public.crm_portal_profiles,public.crm_portal_requests to service_role;
-
--- Only expressly published, active academies can be read. No student IDs or contacts are returned.
-create or replace function public.crm_portal_public(p_action text,p_data jsonb)
+alter table crm_private.student_access enable row level security;
+revoke all on crm_private.student_access from public,anon,authenticated;
+create index if not exists student_access_user_idx on crm_private.student_access(user_id);
+create or replace function public.crm_discover_academies(p_query text default '')
+returns jsonb language sql stable security definer set search_path='' as $$
+ select coalesce(jsonb_agg(x),'[]'::jsonb) from (
+ select p.slug,a.name,a.city,a.country,a.disciplines,left(p.description,180) description
+ from public.crm_portal_profiles p join public.academies a on a.id=p.academy_id
+ where p.published and (a.paid_until>now() or a.created_at+interval '720 hours'>now())
+ and (length(trim(coalesce(p_query,'')))=0 or position(lower(left(trim(p_query),80)) in lower(concat_ws(' ',a.name,a.city,array_to_string(a.disciplines,' '))))>0)
+ order by a.name,p.slug limit 50
+ ) x
+$$;
+revoke all on function public.crm_discover_academies(text) from public;
+grant execute on function public.crm_discover_academies(text) to anon,authenticated;
+create or replace function public.crm_student_portal(p_action text,p_data jsonb default '{}'::jsonb)
 returns jsonb language plpgsql security definer set search_path='' as $$
-declare p public.crm_portal_profiles%rowtype; a public.academies%rowtype; c public.crm_classes%rowtype;
- nm text; em text; ph text; available integer;
+declare uid uuid:=auth.uid(); mail text; aid uuid; sid uuid; cid uuid; target uuid; student public.crm_students%rowtype;
+ session public.crm_classes%rowtype; result jsonb;
 begin
- if p_action not in ('read','request') or coalesce(p_data->>'slug','') !~ '^[a-z0-9][a-z0-9-]{2,59}$' then return jsonb_build_object('error','Página no disponible.'); end if;
- select * into p from public.crm_portal_profiles where slug=p_data->>'slug' and published;
- if not found then return jsonb_build_object('error','Página no disponible.'); end if;
- select * into a from public.academies where id=p.academy_id;
- if not found or not (coalesce(a.paid_until>now(),false) or a.created_at+interval '720 hours'>now()) then return jsonb_build_object('error','Página no disponible.'); end if;
- if p_action='read' then
-  return jsonb_build_object('name',a.name,'city',a.city,'country',a.country,'disciplines',coalesce(a.disciplines,array[a.discipline]),'logo_data',a.logo_data,
-   'description',p.description,'address',p.address,'contact',p.contact,'classes',
-   (select coalesce(jsonb_agg(x order by x.starts_at),'[]'::jsonb) from
-     (select c1.id,c1.name,c1.starts_at,greatest(0,c1.capacity-(select count(*) from public.crm_bookings b where b.class_id=c1.id)) as available
-      from public.crm_classes c1 where c1.academy_id=a.id and c1.starts_at>now() and c1.starts_at<=now()+interval '30 days' order by c1.starts_at limit 100) x),
-   'plans',case when p.show_prices then (select coalesce(jsonb_agg(x order by x.price),'[]'::jsonb) from (select name,price from public.crm_plans where academy_id=a.id and active order by price limit 30) x) else '[]'::jsonb end);
+ select lower(email) into mail from auth.users where id=uid and email_confirmed_at is not null;
+ if uid is null or mail is null then return jsonb_build_object('error','Inicia sesión y verifica tu correo.'); end if;
+ if p_action in ('grant','revoke') then
+  aid:=(p_data->>'academy_id')::uuid; sid:=(p_data->>'student_id')::uuid;
+  if not exists(select 1 from public.academy_members where academy_id=aid and user_id=uid and role in ('owner','admin')) then return jsonb_build_object('error','Sin permiso.'); end if;
+  select * into student from public.crm_students where academy_id=aid and id=sid;
+  if not found then return jsonb_build_object('error','Alumno no encontrado.'); end if;
+  if p_action='revoke' then delete from crm_private.student_access where academy_id=aid and student_id=sid; return jsonb_build_object('ok',true); end if;
+  select id into target from auth.users where lower(email)=lower(student.email) and email_confirmed_at is not null;
+  if target is null then return jsonb_build_object('error','El alumno o apoderado debe crear una cuenta con el correo de la ficha y verificarla primero.'); end if;
+  insert into crm_private.student_access(academy_id,student_id,user_id) values(aid,sid,target)
+  on conflict(academy_id,student_id) do update set user_id=excluded.user_id,granted_at=now();
+  return jsonb_build_object('ok',true);
  end if;
- if p_data->>'consent' is distinct from 'true' then return jsonb_build_object('error','Debes aceptar compartir tus datos.'); end if;
- nm:=trim(coalesce(p_data->>'name','')); em:=lower(trim(coalesce(p_data->>'email',''))); ph:=trim(coalesce(p_data->>'phone',''));
- if length(nm) not between 2 and 120 or length(em) not between 3 and 254 or em !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' or length(ph)>30 then return jsonb_build_object('error','Revisa tus datos.'); end if;
- -- Requests never consume a class seat; serialize rate limits and duplicate checks per academy.
- perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(a.id::text, 48391));
- if not exists(select 1 from public.crm_portal_profiles where academy_id=a.id and published and slug=p.slug) then return jsonb_build_object('error','Página no disponible.'); end if;
- select * into c from public.crm_classes where academy_id=a.id and id=(p_data->>'class_id')::uuid and starts_at>now() and starts_at<=now()+interval '30 days';
- if not found then return jsonb_build_object('error','Clase no disponible.'); end if;
- select c.capacity-count(*) into available from public.crm_bookings where class_id=c.id;
- if available<=0 then return jsonb_build_object('error','Esta clase ya no tiene cupos.'); end if;
- if exists(select 1 from public.crm_portal_requests where class_id=c.id and email=em and status='pending') then return jsonb_build_object('ok',true); end if;
- if (select count(*) from public.crm_portal_requests where academy_id=a.id and created_at>now()-interval '24 hours')>=100 or
- (select count(*) from public.crm_portal_requests where academy_id=a.id and email=em and created_at>now()-interval '24 hours')>=5 then return jsonb_build_object('error','No se pueden recibir más solicitudes por ahora. Intenta más tarde.'); end if;
- insert into public.crm_portal_requests(academy_id,class_id,name,email,phone) values(a.id,c.id,nm,em,ph);
- return jsonb_build_object('ok',true);
+ if p_action='my' then
+  return (select coalesce(jsonb_agg(jsonb_build_object('id',s.id,'academy_id',a.id,'academy',a.name,'name',s.name,'belt_grades',s.belt_grades,
+     'disciplines',a.disciplines,'active',(a.paid_until>now() or a.created_at+interval '720 hours'>now()),
+     'dues',(select coalesce(jsonb_agg(d),'[]'::jsonb) from (select id,amount,due_on,status,method,paid_at,concept from crm_private.dues where academy_id=a.id and student_id=s.id and status in ('pending','paid') order by due_on desc limit 100) d),
+     'balance',(select coalesce(sum(amount),0) from crm_private.dues where academy_id=a.id and student_id=s.id and status='pending'),
+     'classes',(select coalesce(jsonb_agg(c),'[]'::jsonb) from (select c.id,c.name,c.starts_at,exists(select 1 from public.crm_bookings b where b.class_id=c.id and b.student_id=s.id) booked,greatest(0,c.capacity-(select count(*) from public.crm_bookings b where b.class_id=c.id)) available from public.crm_classes c where c.academy_id=a.id and c.starts_at>now() and c.starts_at<=now()+interval '30 days' order by c.starts_at limit 50)c)
+     ) order by a.name,s.name),'[]'::jsonb)
+    from crm_private.student_access sa join public.crm_students s on (s.academy_id,s.id)=(sa.academy_id,sa.student_id) join public.academies a on a.id=sa.academy_id where sa.user_id=uid and lower(s.email)=mail);
+ end if;
+ if p_action in ('book','cancel') then
+  aid:=(p_data->>'academy_id')::uuid;sid:=(p_data->>'student_id')::uuid;cid:=(p_data->>'class_id')::uuid;
+  if not exists(select 1 from crm_private.student_access sa join public.crm_students s on (s.academy_id,s.id)=(sa.academy_id,sa.student_id) join public.academies a on a.id=sa.academy_id where sa.academy_id=aid and sa.student_id=sid and sa.user_id=uid and lower(s.email)=mail and (a.paid_until>now() or a.created_at+interval '720 hours'>now())) then return jsonb_build_object('error','Sin acceso vigente.'); end if;
+  select * into session from public.crm_classes where academy_id=aid and id=cid and starts_at>now() and starts_at<=now()+interval '30 days' for update;
+  if not found then return jsonb_build_object('error','Clase no disponible.'); end if;
+  if p_action='cancel' then delete from public.crm_bookings where academy_id=aid and class_id=cid and student_id=sid and attendance_status='unmarked';
+  else
+   if not exists(select 1 from public.crm_bookings where class_id=cid and student_id=sid) then
+    if (select count(*) from public.crm_bookings where class_id=cid)>=session.capacity then return jsonb_build_object('error','Sin cupos.'); end if;
+    insert into public.crm_bookings(academy_id,class_id,student_id) values(aid,cid,sid);
+   end if;
+  end if;
+  return jsonb_build_object('ok',true);
+ end if;
+ return jsonb_build_object('error','Acción inválida.');
 exception when invalid_text_representation then return jsonb_build_object('error','Solicitud inválida.');
 end $$;
-
--- Management RPC enforces academy membership from verified Supabase Auth, not request metadata.
-create or replace function public.crm_portal_manage(p_action text,p_data jsonb)
-returns jsonb language plpgsql security definer set search_path='' as $$
-declare actor uuid:=auth.uid(); aid uuid; a public.academies%rowtype; p public.crm_portal_profiles%rowtype; req public.crm_portal_requests%rowtype; sid uuid; matches integer; slug_value text;
-begin
- aid:=(p_data->>'academy_id')::uuid;
- if actor is null or not exists(select 1 from public.academy_members where academy_id=aid and user_id=actor and role in ('owner','admin')) then return jsonb_build_object('error','Sin acceso'); end if;
- select * into a from public.academies where id=aid;
- if not found then return jsonb_build_object('error','Sin acceso'); end if;
- if p_action='list' then
-  select * into p from public.crm_portal_profiles where academy_id=aid;
-  return jsonb_build_object('profile',case when p.academy_id is null then null else to_jsonb(p) end,'requests',
-   (select coalesce(jsonb_agg(x order by x.created_at desc),'[]'::jsonb) from (select r.id,r.name,r.email,r.phone,r.created_at,c.name as class_name,c.starts_at from public.crm_portal_requests r join public.crm_classes c on c.id=r.class_id and c.academy_id=r.academy_id where r.academy_id=aid and r.status='pending' order by r.created_at desc limit 100) x));
- end if;
- perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(aid::text,48391));
- if p_action='save' then
-  slug_value:=lower(trim(coalesce(p_data->>'slug','')));
-  if slug_value !~ '^[a-z0-9][a-z0-9-]{2,59}$' or length(coalesce(p_data->>'description',''))>1000 or length(coalesce(p_data->>'address',''))>200 or length(coalesce(p_data->>'contact',''))>254 then return jsonb_build_object('error','Revisa los datos de la página.'); end if;
-  if p_data->>'published'='true' and not(coalesce(a.paid_until>now(),false) or a.created_at+interval '720 hours'>now()) then return jsonb_build_object('error','Membresía SIJAK pendiente.'); end if;
-  insert into public.crm_portal_profiles(academy_id,slug,published,description,address,contact,show_prices)
-   values(aid,slug_value,coalesce(p_data->>'published'='true',false),trim(coalesce(p_data->>'description','')),trim(coalesce(p_data->>'address','')),trim(coalesce(p_data->>'contact','')),coalesce(p_data->>'show_prices'='true',false))
-   on conflict(academy_id) do update set slug=excluded.slug,published=excluded.published,description=excluded.description,address=excluded.address,contact=excluded.contact,show_prices=excluded.show_prices;
-  return jsonb_build_object('ok',true);
- elsif p_action in ('accept','reject') then
-  select * into req from public.crm_portal_requests where id=(p_data->>'id')::uuid and academy_id=aid and status='pending' for update;
-  if not found then return jsonb_build_object('error','Solicitud no disponible.'); end if;
-  if p_action='reject' then update public.crm_portal_requests set status='rejected' where id=req.id;return jsonb_build_object('ok',true); end if;
-  if not(coalesce(a.paid_until>now(),false) or a.created_at+interval '720 hours'>now()) then return jsonb_build_object('error','Membresía SIJAK pendiente.'); end if;
-  if not exists(select 1 from public.crm_classes where id=req.class_id and academy_id=aid and starts_at>now()) then return jsonb_build_object('error','La clase ya pasó.'); end if;
-  select count(*) into matches from public.crm_students where academy_id=aid and lower(email)=req.email;
-  if matches>1 then return jsonb_build_object('error','Hay varios alumnos con este correo. Revisa la ficha antes de confirmar.'); end if;
-  select id into sid from public.crm_students where academy_id=aid and lower(email)=req.email limit 1;
-  if sid is null then insert into public.crm_students(academy_id,name,email,phone) values(aid,req.name,req.email,req.phone) returning id into sid; end if;
-  perform public.crm_book(aid,req.class_id,sid);
-  update public.crm_portal_requests set status='accepted' where id=req.id;
-  return jsonb_build_object('ok',true);
- end if;
- return jsonb_build_object('error','Solicitud inválida.');
-exception when unique_violation then return jsonb_build_object('error','Ese enlace ya se está utilizando.');
-when invalid_text_representation then return jsonb_build_object('error','Solicitud inválida.');
-when raise_exception then return jsonb_build_object('error','No fue posible confirmar la reserva. Revisa el cupo de la clase.');
-end $$;
-revoke all on function public.crm_portal_public(text,jsonb),public.crm_portal_manage(text,jsonb) from public,anon,authenticated;
-grant execute on function public.crm_portal_public(text,jsonb) to anon,authenticated;
-grant execute on function public.crm_portal_manage(text,jsonb) to authenticated;
-commit;
+revoke all on function public.crm_student_portal(text,jsonb) from public,anon;
+grant execute on function public.crm_student_portal(text,jsonb) to authenticated;

@@ -441,3 +441,22 @@ try {
  assert.equal((await pay(31000,30000)).status,400);assert.equal((await pay(0,30000)).status,400);
 }finally{globalThis.fetch=originalFetch}
 console.log('OK: partial payment API validates amount and stale-balance expectation.');
+
+import assistantService,{parseAssistantResult} from './assistant-worker.mjs';
+assert.deepEqual(parseAssistantResult({intent:'debt',period:'tomorrow'},['help','schedule']),{intent:'help',period:'tomorrow'});
+const aiMock={LIMITS:{prepare:()=>({bind:()=>({first:async()=>({count:1})})})},AI:{run:async()=>({response:{intent:'schedule',period:'tomorrow'}})}};
+const askRequest=()=>new Request('https://assistant.internal/classify',{method:'POST',body:JSON.stringify({q:'¿Qué clases tenemos mañana?',key:'a'.repeat(64),allowed:['help','schedule']})});
+assert.equal((await (await assistantService.fetch(askRequest(),aiMock)).json()).period,'tomorrow');
+assert.equal((await assistantService.fetch(askRequest(),{...aiMock,LIMITS:{prepare:()=>({bind:()=>({first:async()=>null})})}})).status,429);
+try{
+ const uid='11111111-1111-4111-8111-111111111111',aid='22222222-2222-4222-8222-222222222222';let role='owner',seen;
+ globalThis.fetch=async(url,opt)=>{const u=new URL(url);if(u.pathname==='/auth/v1/user')return Response.json({id:uid,email_confirmed_at:'2026-12-27'});if(u.pathname==='/rest/v1/academy_members')return Response.json([{role}]);if(u.pathname==='/rest/v1/academies')return Response.json([{id:aid,paid_until:'2099-01-01'}]);if(u.pathname.endsWith('crm_student_portal'))return Response.json([]);if(u.pathname.endsWith('crm_discover_academies'))return Response.json([]);throw new Error('Unexpected '+u.pathname)};
+ const e={...authEnv,SUPABASE_SERVICE_ROLE_KEY:"test",SIJAK_ASSISTANT:{fetch:async(url,opt)=>{seen=JSON.parse(opt.body);return Response.json({intent:'debt',period:'today'})}}};
+ const ask=()=>worker.fetch(new Request(env.APP_ORIGIN+'/api/assistant',{method:'POST',headers:{origin:env.APP_ORIGIN,'content-type':'application/json',cookie:'sijak_session=mock'},body:JSON.stringify({academy_id:aid,question:'Deuda de contacto@example.com'})}),e);
+ assert.equal((await (await ask()).json()).intent,'debt');assert.ok(!seen.q.includes('example.com'));assert.ok(seen.allowed.includes('debt'));
+ role='instructor';assert.equal((await (await ask()).json()).intent,'help');assert.ok(!seen.allowed.includes('debt'));
+ assert.equal((await worker.fetch(new Request(env.APP_ORIGIN+'/api/student-portal'),e)).status,401);
+ assert.equal((await worker.fetch(new Request(env.APP_ORIGIN+'/api/student-portal',{headers:{cookie:'sijak_session=mock'}}),e)).status,200);
+ assert.equal((await worker.fetch(new Request(env.APP_ORIGIN+'/api/discover?q=taekwondo'),e)).status,200);
+}finally{globalThis.fetch=originalFetch}
+console.log('OK: IA, cuotas de uso, anonimización, permisos financieros y rutas del portal.');
