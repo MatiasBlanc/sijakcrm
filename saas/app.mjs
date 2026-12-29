@@ -314,6 +314,7 @@ function portalPage(v,slug){
  const classes=v.classes||[],plans=v.plans||[],available=classes.filter(x=>Number(x.available)>0);
  const options=available.map(c=>'<option value="'+esc(c.id)+'">'+esc(fmtDay(uiDay(c.starts_at),{weekday:'short',day:'numeric',month:'short'})+' · '+localTime(c.starts_at)+' · '+c.name)+'</option>').join('');
  return '<div class="public-portal"><section class="portal-hero">'+(logoSrc(v.logo_data)?'<img src="'+esc(v.logo_data)+'" alt="">':'<span class="portal-mark"><img src="'+moreLogos.membership+'" alt=""></span>')+'<h1>'+esc(v.name)+'</h1><p>'+esc((v.disciplines||[]).join(' · '))+'</p><small>'+esc([v.city,v.country].filter(Boolean).join(', '))+'</small>'+(available.length?'<a class="portal-cta" href="#reservar">Solicitar una clase</a>':'')+'</section>'+
+ askEntry()+
  (v.description?'<section><h2>Sobre la academia</h2><p>'+esc(v.description)+'</p></section>':'')+
  '<section><h2>Próximas clases</h2>'+ (classes.length?'<div class="portal-class-list">'+classes.map(c=>'<div class="portal-class"><span class="portal-date"><strong>'+Number(uiDay(c.starts_at).slice(-2))+'</strong><small>'+esc(fmtDay(uiDay(c.starts_at),{month:'short'}))+'</small></span><span><strong>'+esc(c.name)+'</strong><small>'+esc(fmtDay(uiDay(c.starts_at),{weekday:'long'})+' · '+localTime(c.starts_at))+'</small></span><small>'+ (Number(c.available)>0?esc(c.available+' cupos'):'Sin cupos')+'</small></div>').join('')+'</div>':'<p class="muted">No hay clases próximas publicadas.</p>')+'</section>'+
  (plans.length?'<section><h2>Planes</h2><div class="portal-class-list">'+plans.map(p=>'<div class="portal-class"><strong>'+esc(p.name)+'</strong><span>'+clp(p.price)+' / mes</span></div>').join('')+'</div></section>':'')+
@@ -322,7 +323,7 @@ function portalPage(v,slug){
 }
 async function publicPortal(slug){
  document.body.classList.remove('signed-in','auth-page');document.body.classList.add('portal-page');$('#account').innerHTML='';
- try{const v=await api('portal/public?slug='+encodeURIComponent(slug),undefined,false);app.innerHTML=portalPage(v,slug)}catch(e){app.innerHTML='<div class="public-portal"><h1>Página no disponible</h1><p>'+esc(e.message)+'</p><a href="/">Ir a SIJAK</a></div>'}
+ try{const v=await api('portal/public?slug='+encodeURIComponent(slug),undefined,false);publicAssistantData=v;app.innerHTML=portalPage(v,slug)}catch(e){app.innerHTML='<div class="public-portal"><h1>Página no disponible</h1><p>'+esc(e.message)+'</p><a href="/">Ir a SIJAK</a></div>'}
 }
 const moreItems={
  portal:{title:"Página de alumnos",icon:"M3 5h18v14H3z M3 9h18 M8 13h8 M8 16h5"},
@@ -691,7 +692,7 @@ function render(){
  app.innerHTML=primaryNav()+(tab==='Más'&&morePage?moreHeading():'<div class="page-heading'+(tab==='Agenda'?' agenda-page-heading':'')+'"><h1>'+title+'</h1>'+add+'</div>');
  if(tab==='Más'&&morePage==='invites'&&refMode&&refData){app.innerHTML+=referralUI(refMode,students,paid);return}
  if(tab==='Inicio'){
-  app.innerHTML+=(trial?uiRow('Prueba gratuita',date(a.trial_until),'','membership'):!paid?uiRow('Membresía pendiente','','','membership'):'')+metricLine([['Alumnos',students.length],['Cobrado este mes',clp(gross+monthlyPaid)]]);
+  app.innerHTML+=askEntry()+(trial?uiRow('Prueba gratuita',date(a.trial_until),'','membership'):!paid?uiRow('Membresía pendiente','','','membership'):'')+metricLine([['Alumnos',students.length],['Cobrado este mes',clp(gross+monthlyPaid)]]);
   const pending=((hasBalance.length+overdueDues.length)?uiRow('Cuotas vencidas','',String(hasBalance.length+overdueDues.length),'charges'):'')+(todayClasses.length?uiRow('Clases de hoy','',String(todayClasses.length),'today'):'');
   if(pending)app.innerHTML+='<h2 class="ui-section-title">Pendientes</h2>'+pending;
   if(upcoming.length)app.innerHTML+='<div class="ui-section-heading"><h2 class="ui-section-title">Próximas clases</h2><button type="button" class="ui-text-link" data-ui="today">Ver agenda</button></div>'+upcoming.map(c=>uiRow(c.name,fmtDay(uiDay(c.starts_at),{weekday:'short',day:'numeric',month:'short'})+' · '+localTime(c.starts_at),d.crm_bookings.filter(b=>b.class_id===c.id).length+'/'+c.capacity,'class-detail',c.id)).join('');
@@ -1017,5 +1018,92 @@ body.signed-in .ui-add-menu .ui-add{position:static;display:grid;place-items:cen
 .ui-add-menu summary:focus-visible{outline:3px solid #111213;outline-offset:3px}
 @media(min-width:721px){body.signed-in .ui-add-menu{position:relative;right:auto;bottom:auto}body.signed-in .ui-add-menu .ui-add-options{bottom:auto;top:calc(100% + 10px)}}
 `;document.head.append(menuStyles);
+
+const assistantTopics={
+ schedule:'clase clases agenda horarios horario hora entrenar entrenamiento cuando proxima hay hoy dias',
+ reserve:'reservar reserva inscribir inscribirme probar prueba asistir cupos asistir anotarme',
+ price:'valor valores precios precio planes plan mensualidad cuesta costo arancel cuesta cuanto',
+ contact:'ubicacion contacto direccion donde telefono whatsapp hablar llegar queda',
+ debt:'deben deuda deudas vencidas vencidos atrasados morosos morosidad cobrar pendientes',
+ receipt:'efectivo transferencia recibida recibido abono abonar registrar pagaron deposito depositaron',
+ card:'tarjetas tarjeta mercadopago recurrente automatico suscripcion',
+ absence:'ausencia ausencias asistencia faltaron faltas ausentes inactivos'
+};
+const tokensForAsk=x=>new Set(x.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu,'').split(/[^a-z0-9]+/).filter(Boolean));
+function assistantIntent(q,internal){
+ const words=tokensForAsk(q);
+ let best='help',score=0;
+ for(const key of internal?['card','receipt','absence','debt','schedule','price']:['reserve','contact','price','schedule']){
+  const vocab=tokensForAsk(assistantTopics[key]);
+  const hits=[...words].filter(w=>vocab.has(w)).length;
+  if(hits>score){best=key;score=hits}
+ }
+ return best
+}
+function assistantReply(q,v,internal,manager=false,now=Date.now()){
+ const intent=assistantIntent(q,internal);
+ const answer=(text,actions=[])=>({text,actions});
+ const classes=(internal?v.crm_classes:v.classes)||[];
+ const upcoming=classes.filter(c=>Date.parse(c.starts_at)>now).sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at));
+ if(intent==='schedule'||intent==='reserve'){
+  const list=upcoming.filter(c=>internal||Number(c.available)>0).filter(c=>!tokensForAsk(q).has('hoy')||uiDay(c.starts_at)===uiDay(now)).slice(0,4);
+  return answer(list.length?list.map(c=>c.name+' · '+fmtDay(uiDay(c.starts_at),{weekday:'short',day:'numeric',month:'short'})+' · '+agendaTime(c.starts_at)+(internal?'':' · '+c.available+' cupos')).join('\n'):'No encontré horarios disponibles para esa consulta.',internal?[['Agenda','Ver agenda']]:list.map(c=>['reserve','Solicitar '+c.name+' · '+agendaTime(c.starts_at),c.id]))
+ }
+ if(!internal&&intent==='contact')return answer([v.address,v.city,v.contact].filter(Boolean).join(' · ')||'La academia aún no publicó datos de contacto.');
+ if(intent==='price'){
+  const plans=(internal?v.crm_plans:v.plans)||[];
+  return answer(plans.filter(p=>p.active!==false).map(p=>p.name+' · '+clp(p.price)+' al mes').join('\n')||'No hay planes disponibles.')
+ }
+ if(internal&&intent==='absence'){
+  const missed=new Map(),recent=new Map(classes.filter(c=>Date.parse(c.starts_at)<=now&&Date.parse(c.starts_at)>=now-14*86400000).map(c=>[c.id,c]));
+  for(const b of v.crm_bookings)if(b.attendance_status==='absent'&&recent.has(b.class_id))missed.set(b.student_id,(missed.get(b.student_id)||0)+1);
+  return answer('Con dos o más ausencias registradas en los últimos 14 días',v.crm_students.filter(s=>missed.get(s.id)>=2).slice(0,10).map(s=>['student-detail',s.name+' · '+missed.get(s.id)+' faltas',s.id]))
+ }
+ if(internal&&manager&&intent==='card')return answer(merchantBillingEnabled&&v.connected?'Revisa los planes para crear un enlace de cobro recurrente. El alumno debe autorizarlo.':'Los cobros con tarjeta de esta academia aún no están conectados.',merchantBillingEnabled&&v.connected?[['finance-plans','Ver planes y cobros']]:[]);
+ if(internal&&manager&&['debt','receipt'].includes(intent)){
+  if(!Array.isArray(v.dues))return answer('No se pudieron consultar las cuotas. Vuelve a intentarlo.');
+  const rows=v.dues.filter(d=>d.status==='pending'&&(intent==='receipt'||d.due_on<uiDay(now))).sort((a,b)=>a.due_on.localeCompare(b.due_on));
+  const names=new Map(v.crm_students.map(s=>[s.id,s.name]));
+  return answer(rows.length?rows.length+' cuotas '+(intent==='receipt'?'pendientes':'vencidas')+' · '+clp(rows.reduce((n,d)=>n+Number(d.amount),0))+'\n'+(rows.length>8?'Primeras 8 por vencimiento. ':'')+'Selecciona la cuota para revisar el pago.':'No hay cuotas para esa consulta.',rows.slice(0,8).map(d=>['quick-student-pay',(names.get(d.student_id)||'Alumno')+' · '+d.due_on+' · '+clp(d.amount),d.id]))
+ }
+ return answer(internal?'Puedo consultar clases, planes y ausencias.'+(manager?' También puedes preguntar por cuotas vencidas, efectivo, transferencias o tarjetas.':''):'Puedo ayudarte con horarios, reservas, precios y contacto.')
+}
+let publicAssistantData=null;
+const askEntry=()=>'<button type="button" class="ask-entry" data-ask>'+navIcon('M4 4h16v12H9l-5 4z M8 9h8 M8 12h4')+' Preguntar a SIJAK</button>';
+document.addEventListener('click',event=>{
+ const trigger=event.target.closest('[data-ask]');if(!trigger)return;
+ const internal=!trigger.closest('.public-portal'),v=internal?dash:publicAssistantData;
+ if(!v||internal&&(!me||academy!==v.academy.id))return;
+ const manager=internal&&isManager();
+ const modal=document.createElement('dialog');modal.className='ask-modal';modal.setAttribute('aria-label','Asistente SIJAK');
+ modal.innerHTML='<header><strong>Asistente SIJAK</strong><button type="button" aria-label="Cerrar">×</button></header><div class="ask-log" role="log"></div><div class="ask-options"></div><form><input required maxlength="180" aria-label="Pregunta" placeholder="Escribe tu pregunta" autocomplete="off"><button aria-label="Enviar">↑</button></form>';
+ app.append(modal);const log=modal.querySelector('.ask-log'),field=modal.querySelector('input');
+ const line=(text,mine=false)=>{const p=document.createElement('p');p.textContent=text;if(mine)p.className='mine';log.append(p)};
+ const ask=q=>{
+  if(!q.trim())return;
+  if(internal&&(dash!==v||!me||academy!==v.academy.id)){modal.close();return}
+  line(q,true);field.value='';
+  const reply=assistantReply(q,v,internal,manager);line(reply.text);
+  for(const [key,label,id] of reply.actions){
+   const b=document.createElement('button');b.type='button';b.textContent=label;log.append(b);
+   b.onclick=()=>{modal.close();if(key==='reserve'){const select=app.querySelector('#reservar select');if(select){select.value=id;select.focus();select.scrollIntoView({block:'center'})}return}
+    if(dash!==v||!me||academy!==v.academy.id)return;
+    if(key==='Agenda')uiGo(key);else if(key==='quick-student-pay')openStudentPayment(id);else uiOpen(key,id)}
+  }
+  log.scrollTop=log.scrollHeight
+ };
+ line(internal?'¿Qué quieres revisar de la academia?':'¿En qué puedo ayudarte?');
+ for(const q of internal?['Próximas clases','Ausencias',...(manager?['Cuotas vencidas','Registrar transferencia','Tarjetas']:[])]:['Horarios','Reservar','Precios','Contacto']){
+  const b=document.createElement('button');b.type='button';b.textContent=q;b.onclick=()=>ask(q);modal.querySelector('.ask-options').append(b)
+ }
+ modal.querySelector('header button').onclick=()=>modal.close();modal.onclose=()=>modal.remove();
+ modal.querySelector('form').onsubmit=e=>{e.preventDefault();e.stopPropagation();ask(field.value)};modal.showModal()
+});
+const askStyle=document.createElement('style');askStyle.textContent=`
+.ask-entry{width:100%;display:flex;gap:10px;align-items:center;justify-content:center;background:#121512;color:white;min-height:50px;margin:12px 0;border-radius:14px}
+.ask-entry svg{color:#c6ff00}.ask-modal{width:min(100%,520px);max-width:100%;margin:auto auto 0;padding:18px;border:0;border-radius:22px 22px 0 0;background:#f6f7f0;color:#141612}
+.ask-modal[open]{display:flex;flex-direction:column;gap:12px;height:min(680px,88dvh)}.ask-modal::backdrop{background:#10131066}
+.ask-modal header,.ask-modal form{position:static;display:flex;align-items:center;justify-content:space-between;gap:8px}.ask-modal input{min-width:0;flex:1;font-size:16px}.ask-modal button{min-height:46px;padding:10px 14px}.ask-modal header button,.ask-options button,.ask-log button{background:white;color:#151712;border:1px solid #d5d8ce}.ask-log{overflow:auto;flex:1}.ask-log p{white-space:pre-line;overflow-wrap:anywhere;padding:12px;background:white;border-radius:14px;margin:8px 15% 8px 0}.ask-log .mine{background:#20231e;color:white;margin:8px 0 8px 15%}.ask-options{display:flex;flex-wrap:wrap;gap:6px}.ask-log button{width:100%;text-align:left;margin:3px 0}
+`;document.head.append(askStyle);
 
 start();
