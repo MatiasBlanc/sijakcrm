@@ -1,0 +1,38 @@
+begin;
+do $test$
+declare owner_id uuid:=gen_random_uuid(); alice uuid:=gen_random_uuid(); bob uuid:=gen_random_uuid(); school uuid:=gen_random_uuid(); a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); cls uuid:=gen_random_uuid(); slug1 text:='qa-'||school::text; t uuid; v jsonb; payload jsonb;
+begin
+insert into auth.users(id,email,email_confirmed_at) select x,x::text||'@example.invalid',now() from unnest(array[owner_id,alice,bob]) x;
+insert into public.academies(id,name,created_by,country,city,discipline,student_range,disciplines) values(school,'Prueba temporal',owner_id,'Chile','Coquimbo','Karate','1–20',array['Karate']);
+insert into public.academy_members values(school,owner_id,'owner') on conflict do nothing;
+insert into public.crm_portal_profiles(academy_id,slug,published) values(school,slug1,true);
+insert into public.crm_students(academy_id,id,name,email) values(school,a,'Demo A',alice::text||'@example.invalid'),(school,b,'Demo B',bob::text||'@example.invalid');
+insert into public.crm_classes(id,academy_id,name,starts_at,capacity) values(cls,school,'Prueba',now()+interval '1 day',1);
+perform set_config('request.jwt.claim.sub',owner_id::text,true);
+v:=public.crm_portal_manage('save',jsonb_build_object('academy_id',school,'slug',slug1,'published',true,'locations','[{"name":"Piloto","city":"TestcityDemo","address":"Demo 123"}]'::jsonb,'promotion','Demo','promotion_until','2099-12-30'));
+if v->>'ok' is distinct from 'true' then raise exception 'manage %',v;end if;
+if jsonb_array_length(public.crm_directory('{"city":"TestcityDemo"}')->'items')<>1 then raise exception 'location';end if;
+if public.crm_portal_public('read',jsonb_build_object('slug',slug1))->>'promotion' is distinct from 'Demo' then raise exception 'promotion';end if;
+payload:=jsonb_build_object('academy_id',school,'student_id',a,'class_id',cls);
+perform public.crm_student_portal('grant',payload);perform public.crm_student_portal('grant',payload||jsonb_build_object('student_id',b));
+perform set_config('request.jwt.claim.sub',alice::text,true);
+v:=public.crm_chat('send',jsonb_build_object('slug',slug1,'body','Prueba local','nonce',gen_random_uuid()));t:=(v->>'thread')::uuid;
+if t is null then raise exception 'send %',v;end if;
+if public.crm_chat('lookup',jsonb_build_object('slug',slug1))->>'thread' is distinct from t::text then raise exception 'resume';end if;
+if public.crm_student_portal('book',payload)->>'ok' is distinct from 'true' then raise exception 'book';end if;
+perform set_config('request.jwt.claim.sub',bob::text,true);
+if not public.crm_chat('read',jsonb_build_object('thread',t))?'error' then raise exception 'isolation';end if;
+if not public.crm_student_portal('cancel',payload)?'error' then raise exception 'unauthorized';end if;
+if public.crm_student_portal('wait',payload||jsonb_build_object('student_id',b))->>'ok' is distinct from 'true' then raise exception 'wait';end if;
+perform set_config('request.jwt.claim.sub',alice::text,true);
+perform public.crm_student_portal('cancel',payload);
+if not exists(select from public.crm_bookings where student_id=b and class_id=cls) then raise exception 'queue';end if;
+if jsonb_array_length(public.crm_student_portal('my','{}'))<>1 then raise exception 'my';end if;
+perform set_config('request.jwt.claim.sub',owner_id::text,true);
+v:=public.crm_operations('expense',payload||jsonb_build_object('amount',5000,'concept','Prueba','nonce',gen_random_uuid()));
+if (v->>'cost')::int is distinct from 5000 then raise exception 'cash %',v;end if;
+if jsonb_array_length(public.crm_chat('list',payload))<>1 then raise exception 'inbox';end if;
+v:=public.crm_chat('send',payload||jsonb_build_object('thread',t,'body','Reply','nonce',gen_random_uuid()));
+if jsonb_array_length(v->'messages') is distinct from 2 then raise exception 'reply %',v;end if;
+end $test$;
+rollback;

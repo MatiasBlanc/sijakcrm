@@ -455,3 +455,9 @@ assert.match(vm.runInContext("addressLink({address:'instagram.com/sijak.tech'})"
 assert.match(vm.runInContext("addressLink({address:'Calle de prueba 1',city:'Demo'})",context),/google.com\/maps/);
 assert.doesNotMatch(vm.runInContext("addressLink({address:'javascript:alert(1)'})",context),/href=/);
 console.log('OK: address and social links stay separate.');
+const publicBranch=vm.runInContext("branchSummary({locations:[{name:'Centro',city:'Ovalle',address:'Calle 123',schedule:'Lunes'}],promotion:'<script>',cover:'javascript:alert(1)'})",context);
+assert.match(publicBranch,/Ovalle/);
+assert.match(publicBranch,/Lunes/);
+assert.doesNotMatch(publicBranch,/<script>|javascript:/);
+assert.match(vm.runInContext("branchFields({locations:[{city:'Ovalle'}]})",context),/value="Ovalle"/);
+console.log('OK: public branches and promotion escaping.');
