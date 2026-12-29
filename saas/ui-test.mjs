@@ -451,3 +451,7 @@ assert.match(vm.runInContext("academyResult({slug:'test',name:'<probe>',city:'Co
 assert.match(vm.runInContext("csvContent([['=2+3']])",context),/'=2/);
 assert.match(vm.runInContext("studentOverview({active:true,classes:[{available:0,booked:false}],dues:[]})",context),/data-student-book="wait"/);
 console.log('OK: public contact, escaping, CSV formulas and class queue.');
+assert.match(vm.runInContext("addressLink({address:'instagram.com/sijak.tech'})",context),/href="https:\/\/instagram.com\/sijak.tech"/);
+assert.match(vm.runInContext("addressLink({address:'Calle de prueba 1',city:'Demo'})",context),/google.com\/maps/);
+assert.doesNotMatch(vm.runInContext("addressLink({address:'javascript:alert(1)'})",context),/href=/);
+console.log('OK: address and social links stay separate.');

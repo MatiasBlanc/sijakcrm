@@ -282,6 +282,7 @@ async function route(e,r){const u=new URL(r.url),path=u.pathname,m=r.method;
   return json(await userRpc("crm_class_session",b.action,data));
  }
  if(path==="/api/agenda-events"&&m==="POST"){const b=await reqBody(r);if(!uuid(b.academy_id)||!["list","create","edit"].includes(b.action))fail(400,"Solicitud inválida");const data={academy_id:b.academy_id};if(b.action!=="list"){if(!["championship","exam","seminar"].includes(b.event_type)||typeof b.starts_at!=="string"||!Number.isFinite(Date.parse(b.starts_at))||b.action==="edit"&&!uuid(b.id))fail(400,"Evento inválido");data.name=text(b.name);if(data.name.length<2)fail(400,"Nombre demasiado corto");data.event_type=b.event_type;data.starts_at=new Date(b.starts_at).toISOString();data.location=b.location?text(b.location,200):"";if(b.action==="edit")data.id=b.id}return json(await userRpc("crm_agenda_events",b.action,data),b.action==="create"?201:200)}
+ if(path==="/api/operations"&&m==="POST"){const b=await reqBody(r);if(!uuid(b.academy_id)||!["summary","expense"].includes(b.action)||b.action==="expense"&&!uuid(b.nonce))fail(400,"Revisa la operación.");return json(await userRpc("crm_operations",b.action,b))}
  if(path==="/api/student-phone"&&m==="POST"){const b=await reqBody(r);if(!uuid(b.academy_id)||!uuid(b.student_id)||typeof b.phone!=="string"||b.phone.length>30||typeof b.previous!=="string")fail(400,"Teléfono inválido");return json(await userRpc("crm_sheet_phone","edit",b))}
  if(path==="/api/chat"&&m==="POST"){
   const b=await reqBody(r);

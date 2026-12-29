@@ -460,3 +460,25 @@ try{
  assert.equal((await worker.fetch(new Request(env.APP_ORIGIN+'/api/discover?q=taekwondo'),e)).status,200);
 }finally{globalThis.fetch=originalFetch}
 console.log('OK: IA, cuotas de uso, anonimización, permisos financieros y rutas del portal.');
+
+try {
+ const aid='22222222-2222-4222-8222-222222222222',nonce='33333333-3333-4333-8333-333333333333';
+ let seen;
+ globalThis.fetch=async(url,opt)=>{
+  const u=new URL(url);
+  if(u.pathname==='/auth/v1/user')return Response.json({id:nonce,email_confirmed_at:'2026-12-27'});
+  if(!u.pathname.endsWith('crm_directory'))assert.equal(opt.headers.Authorization,'Bearer mock');
+  seen={route:u.pathname,body:JSON.parse(opt.body)};return Response.json({ok:true});
+ };
+ const send=(path,body,cookie='sijak_session=mock',origin=env.APP_ORIGIN)=>worker.fetch(new Request(env.APP_ORIGIN+'/api/'+path,{method:body?'POST':'GET',headers:{origin,'content-type':'application/json',cookie},body:body?JSON.stringify(body):undefined}),authEnv);
+ assert.equal((await send('directory?city=Coquimbo&page=-2',null,'')).status,200);
+ assert.equal(seen.body.p_data.page,0);assert.equal(seen.body.p_data.city,'Coquimbo');
+ assert.equal((await send('chat',{action:'list'},'')).status,401);
+ assert.equal((await send('chat',{action:'send',body:'hola',nonce},undefined,'https://other.invalid')).status,403);
+ assert.equal((await send('chat',{action:'send',body:'hola'})).status,400);
+ assert.equal((await send('chat',{action:'send',body:'hola',slug:'demo',nonce})).status,200);assert.ok(seen.route.endsWith('crm_chat'));
+ assert.equal((await send('student-portal',{action:'wait',student_id:nonce,academy_id:aid,class_id:aid})).status,200);
+ assert.equal((await send('operations',{action:'expense',academy_id:aid})).status,400);
+ assert.equal((await send('operations',{action:'summary',academy_id:aid})).status,200);assert.ok(seen.route.endsWith('crm_operations'));
+}finally{globalThis.fetch=originalFetch}
+console.log('OK: community API authentication, origin, paging, chat, queue and cash controls.');

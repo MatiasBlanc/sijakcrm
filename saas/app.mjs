@@ -320,7 +320,7 @@ function portalPage(v,slug){
  '<section><h2>Próximas clases</h2>'+ (classes.length?'<div class="portal-class-list">'+classes.map(c=>'<div class="portal-class"><span class="portal-date"><strong>'+Number(uiDay(c.starts_at).slice(-2))+'</strong><small>'+esc(fmtDay(uiDay(c.starts_at),{month:'short'}))+'</small></span><span><strong>'+esc(c.name)+'</strong><small>'+esc(fmtDay(uiDay(c.starts_at),{weekday:'long'})+' · '+localTime(c.starts_at))+'</small></span><small>'+ (Number(c.available)>0?esc(c.available+' cupos'):'Sin cupos')+'</small></div>').join('')+'</div>':'<p class="muted">No hay clases próximas publicadas.</p>')+'</section>'+
  (plans.length?'<section><h2>Planes</h2><div class="portal-class-list">'+plans.map(p=>'<div class="portal-class"><strong>'+esc(p.name)+'</strong><span>'+clp(p.price)+' / mes</span></div>').join('')+'</div></section>':'')+
  (available.length?'<section id="reservar"><h2>Solicitar una clase</h2><p>La academia confirmará tu solicitud. No se realizará ningún cobro.</p>'+form('portal/public','<input type="hidden" name="slug" value="'+esc(slug)+'"><label>Clase<select name="class_id" required><option value="">Selecciona un horario</option>'+options+'</select></label>'+editInput('Nombre y apellido','name','','text','required minlength="2" maxlength="120" autocomplete="name"')+editInput('Correo electrónico','email','','email','required maxlength="254" autocomplete="email"')+editInput('Teléfono (opcional)','phone','','tel','maxlength="30" autocomplete="tel"')+'<label class="portal-check"><input type="checkbox" name="consent" required> Acepto compartir mis datos con la academia para gestionar esta solicitud.</label>','Enviar solicitud')+'</section>':'')+
- (v.address||v.contact?'<section><h2>Información de contacto</h2>'+mapLink(v)+(v.contact?'<p>'+esc(v.contact)+'</p>':'')+'</section>':'')+'</div>';
+ (v.address||v.contact?'<section><h2>Información de contacto</h2>'+addressLink(v)+(v.contact?'<p>'+esc(v.contact)+'</p>':'')+'</section>':'')+'</div>';
 }
 async function publicPortal(slug){
  document.body.classList.remove('signed-in','auth-page');document.body.classList.add('portal-page');$('#account').innerHTML='';
@@ -335,10 +335,9 @@ function contactLinks(a,slug){
  return '<div class="community-actions"><a class="community-link" href="/alumno?chat='+encodeURIComponent(slug)+'">Hablar con la academia</a>'+waLink(a.whatsapp,a.name)+'</div>'
 }
 const ratingInfo=a=>a.votes?'<span class="community-rating">★ '+esc(a.rating)+' de 5 · '+Number(a.votes)+' '+(a.votes===1?'valoración':'valoraciones')+'</span>':'';
-function mapLink(a){return a.address?'<a target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent([a.address,a.city,a.country].filter(Boolean).join(', '))+'">'+esc(a.address)+' ↗</a>':''}
 function academyResult(a){
  const path='/a/'+encodeURIComponent(a.slug);
- return '<article class="directory-result"><div class="directory-location">'+esc([a.city,a.country].filter(Boolean).join(', '))+'</div><h2><a href="'+path+'">'+esc(a.name)+' <span aria-hidden="true">↗</span></a></h2><p>'+esc((a.disciplines||[]).join(' · '))+'</p>'+ratingInfo(a)+(a.description?'<p class="muted">'+esc(a.description)+'</p>':'')+mapLink(a)+(a.price!=null?'<strong>Desde '+clp(a.price)+' al mes</strong>':'')+(a.next?'<div>Próximo cupo · '+esc(date(a.next))+'</div>':'')+'<a class="portal-cta" href="'+path+(a.next?'#reservar':'')+'">'+(a.next?'Elegir una clase':'Ver academia')+'</a>'+contactLinks(a,a.slug)+'</article>'
+ return '<article class="directory-result"><div class="directory-location">'+esc([a.city,a.country].filter(Boolean).join(', '))+'</div><h2><a href="'+path+'">'+esc(a.name)+' <span aria-hidden="true">↗</span></a></h2><p>'+esc((a.disciplines||[]).join(' · '))+'</p>'+ratingInfo(a)+(a.description?'<p class="muted">'+esc(a.description)+'</p>':'')+addressLink(a)+(a.price!=null?'<strong>Desde '+clp(a.price)+' al mes</strong>':'')+(a.next?'<div>Próximo cupo · '+esc(date(a.next))+'</div>':'')+'<a class="portal-cta" href="'+path+(a.next?'#reservar':'')+'">'+(a.next?'Elegir una clase':'Ver academia')+'</a>'+contactLinks(a,a.slug)+'</article>'
 }
 async function discovery(){
  document.body.classList.remove('signed-in','auth-page');document.body.classList.add('portal-page');$('#account').innerHTML='<a href="/alumno">Mi portal</a>';
@@ -369,7 +368,7 @@ function communityDialog(title){
  el.innerHTML='<div class="community-top"><strong>'+esc(title)+'</strong><button type="button" aria-label="Cerrar">×</button></div><div class="community-content"></div><div role="status"></div>';
  app.append(el);el.querySelector('button').onclick=()=>el.close();el.onclose=()=>el.remove();el.showModal();return el;
 }
-async function sijakChat(staff=false,slug=''){
+async function sijakChat(staff=false,slug='',direct=null){
  const current=staff?academy:null,scope=staff?{academy_id:current}:{};
  const el=communityDialog('SIJAK Chat'),panel=el.querySelector('.community-content'),error=el.querySelector('[role=status]');
  const alive=()=>el.isConnected&&el.open&&(!staff||current===academy);
@@ -417,6 +416,7 @@ async function sijakChat(staff=false,slug=''){
   if(!thread)log.textContent='Tu mensaje y el correo de tu cuenta se compartirán con la administración de esta academia. Puedes volver a consultar sus respuestas en Mi portal.';
   poll()
  }
+ if(direct){conversation(direct);return}
  if(slug){
   try{const profile=await api('portal/public?slug='+encodeURIComponent(slug));if(!alive())return;
    const found=await rpc('lookup',{slug});if(alive())conversation({id:found.thread||undefined,label:profile.name})
@@ -470,17 +470,19 @@ function studentSheet(){
  const groups=new Map(),byClass=new Map(d.crm_classes.map(c=>[c.id,c.name]));
  for(const b of d.crm_bookings){const name=byClass.get(b.class_id);if(!name)continue;if(!groups.has(b.student_id))groups.set(b.student_id,new Set());groups.get(b.student_id).add(name)}
  const rows=d.crm_students.map(s=>({...s,groups:[...(groups.get(s.id)||[])].join(', '),grades:Object.values(s.belt_grades||{}).join(', ')}));
- const labels={name:'Nombre',email:'Correo',phone:'Teléfono',groups:'Clases',grades:'Grados'};
+ const labels={name:'Nombre',email:'Correo',phone:'Teléfono',birth_date:'Nacimiento',groups:'Clases',grades:'Grados'};
  let page=0,sort='name',reverse=false,filtered=[],chosen=new Set(),columns=Object.keys(labels);
- p.innerHTML='<div class="community-actions"><input type="search" placeholder="Filtrar alumnos" aria-label="Filtrar alumnos"><button class="community-link" data-csv>Exportar CSV</button></div><details><summary>Columnas</summary>'+columns.map(k=>'<label class="portal-check"><input type="checkbox" value="'+k+'" checked '+(k==='name'?'disabled':'')+'>'+labels[k]+'</label>').join('')+'</details><div class="sheet-scroll"></div><div class="community-actions"><button data-prev>Anterior</button><span></span><button data-next>Siguiente</button></div>';
+ p.innerHTML='<div class="community-actions"><input type="search" placeholder="Filtrar alumnos" aria-label="Filtrar alumnos"><button class="community-link" data-csv>CSV</button><button class="community-link" data-excel>Excel</button></div><details><summary>Columnas</summary>'+columns.map(k=>'<label class="portal-check"><input type="checkbox" value="'+k+'" checked '+(k==='name'?'disabled':'')+'>'+labels[k]+'</label>').join('')+'</details><div class="sheet-scroll"></div><div class="community-actions"><button data-prev>Anterior</button><span></span><button data-next>Siguiente</button></div>';
  const table=p.querySelector('.sheet-scroll'),query=p.querySelector('input[type=search]');
+ const pref='sheet-columns-'+aid;
+ try{const saved=JSON.parse(localStorage.getItem(pref));if(Array.isArray(saved)&&saved.includes('name')){columns=Object.keys(labels).filter(k=>saved.includes(k));for(const c of p.querySelectorAll('details input'))c.checked=columns.includes(c.value)}}catch{}
  function draw(){
   filtered=rows.filter(s=>Object.keys(labels).some(k=>String(s[k]||'').toLowerCase().includes(query.value.toLowerCase().trim()))).sort((a,b)=>(reverse?-1:1)*String(a[sort]||'').localeCompare(String(b[sort]||''),'es'));
   page=Math.max(0,Math.min(page,Math.ceil(filtered.length/30)-1));
   const visible=filtered.slice(page*30,page*30+30);
   table.innerHTML='<table><thead><tr><th><input aria-label="Seleccionar página" type="checkbox" '+(visible.length&&visible.every(s=>chosen.has(s.id))?'checked':'')+'></th>'+columns.map(k=>'<th><button data-sort="'+k+'">'+labels[k]+(sort===k?(reverse?' ↓':' ↑'):'')+'</button></th>').join('')+'</tr></thead><tbody>'+visible.map((s,i)=>'<tr><td><input type="checkbox" aria-label="Seleccionar '+esc(s.name)+'" data-i="'+i+'" '+(chosen.has(s.id)?'checked':'')+'></td>'+columns.map(k=>'<td>'+(k==='phone'?'<input type="tel" aria-label="Teléfono de '+esc(s.name)+'" maxlength="30" data-row="'+i+'" value="'+esc(s.phone)+'">':esc(s[k]||'—'))+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
   p.querySelector('[data-prev]').disabled=!page;p.querySelector('[data-next]').disabled=(page+1)*30>=filtered.length;p.querySelector('span').textContent=(page+1)+' / '+Math.max(1,Math.ceil(filtered.length/30));
-  p.querySelector('[data-csv]').textContent='Exportar CSV ('+(chosen.size||filtered.length)+')';
+  p.querySelector('[data-csv]').textContent='CSV ('+(chosen.size||filtered.length)+')';
   table.querySelector('th input').onchange=e=>{for(const s of visible)chosen[e.target.checked?'add':'delete'](s.id);draw()};
   for(const b of table.querySelectorAll('[data-i]'))b.onchange=()=>{chosen[b.checked?'add':'delete'](visible[b.dataset.i].id);draw()};
   for(const b of table.querySelectorAll('[data-sort]'))b.onclick=()=>{reverse=b.dataset.sort===sort&&!reverse;sort=b.dataset.sort;page=0;draw()};
@@ -490,20 +492,119 @@ function studentSheet(){
    b.disabled=true;try{await api('student-phone',{academy_id:aid,student_id:s.id,phone,previous:s.phone||''});s.phone=phone;const actual=d.crm_students.find(x=>x.id===s.id);if(actual)actual.phone=phone;notice.textContent='Teléfono guardado.'}catch(e){notice.textContent=e.message;b.value=s.phone||''}finally{b.disabled=false}
   }
  }
- query.oninput=()=>{chosen.clear();page=0;draw()};p.querySelector('details').onchange=()=>{columns=[...p.querySelectorAll('details input:checked')].map(x=>x.value);draw()};
+ query.oninput=()=>{chosen.clear();page=0;draw()};p.querySelector('details').onchange=()=>{columns=[...p.querySelectorAll('details input:checked')].map(x=>x.value);try{localStorage.setItem(pref,JSON.stringify(columns))}catch{}draw()};
  p.querySelector('[data-prev]').onclick=()=>{page--;draw()};p.querySelector('[data-next]').onclick=()=>{page++;draw()};
- p.querySelector('[data-csv]').onclick=()=>{if(academy!==aid||dash!==d)return;downloadCsv([columns.map(k=>labels[k]),...filtered.filter(s=>!chosen.size||chosen.has(s.id)).map(s=>columns.map(k=>s[k]))],'alumnos')};draw()
+ const payload=()=>[columns.map(k=>labels[k]),...filtered.filter(s=>!chosen.size||chosen.has(s.id)).map(s=>columns.map(k=>s[k]))];
+ p.querySelector('[data-csv]').onclick=()=>{if(academy===aid&&dash===d)downloadCsv(payload(),'alumnos')};
+ p.querySelector('[data-excel]').onclick=()=>{if(academy!==aid||dash!==d)return;const url=URL.createObjectURL(excelBook(payload())),a=document.createElement('a');a.href=url;a.download='alumnos.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};draw()
 }
-function showReports(){
- const d=dash,el=communityDialog('Actividad y caja'),p=el.querySelector('.community-content'),today=uiDay(Date.now());
+async function showReports(){
+ const d=dash,aid=academy,el=communityDialog('Actividad y caja'),p=el.querySelector('.community-content'),today=uiDay(Date.now());
  const classes=new Set(d.crm_classes.filter(c=>Date.parse(c.starts_at)<=Date.now()&&uiDay(c.starts_at)>=shiftDay(today,-29)).map(c=>c.id));
- const recent=d.crm_bookings.filter(b=>classes.has(b.class_id)),present=recent.filter(b=>b.attendance_status==='present'),attendees=new Set(present.map(b=>b.student_id));
+ const recent=d.crm_bookings.filter(b=>classes.has(b.class_id)),present=recent.filter(b=>b.attendance_status==='present');
  const missed=new Map();for(const b of recent)if(b.attendance_status==='absent')missed.set(b.student_id,(missed.get(b.student_id)||0)+1);
  const atRisk=d.crm_students.filter(s=>missed.get(s.id)>=2).sort((a,b)=>missed.get(b.id)-missed.get(a.id));
  const capacity=d.crm_classes.filter(c=>classes.has(c.id)).reduce((n,c)=>n+c.capacity,0);
- const cash=(d.dues||[]).filter(x=>x.status==='paid'&&uiDay(x.paid_at)===today);
- p.innerHTML='<div class="report-body"><h2>Últimos 30 días</h2>'+infoList([['Alumnos con asistencia',attendees.size+' de '+d.crm_students.length],['Cupos reservados',recent.length+' de '+capacity],['Asistencias',present.length+' de '+recent.length+' reservas']])+'<h2>Cuotas recibidas hoy</h2>'+(Array.isArray(d.dues)?infoList(['cash','transfer','other'].map((k,i)=>[['Efectivo','Transferencia','Otro'][i],clp(cash.filter(x=>x.method===k).reduce((n,x)=>n+Number(x.amount),0))])):'Cuotas no disponibles')+'<h2>Dos o más ausencias</h2>'+ (atRisk.slice(0,50).map(s=>'<button class="community-link" data-id="'+esc(s.id)+'">'+esc(s.name)+' · '+missed.get(s.id)+' faltas</button>').join('')||'<p>Sin casos registrados.</p>')+'</div>';
- for(const b of p.querySelectorAll('[data-id]'))b.onclick=()=>{el.close();uiOpen('student-detail',b.dataset.id)}
+ const callOps=body=>api('operations',{academy_id:aid,...body});
+ p.textContent='Consultando actividad…';
+ function draw(v){
+  if(!el.open||academy!==aid)return;
+  const total=Object.values(v.manual).reduce((n,x)=>n+Number(x),0)+Number(v.card),ac=v.activity;
+  const counts=Object.entries(leadSteps).map(([k,l])=>[l,String(v.stages[k]||0)]);
+  const reminders=new Map();
+  for(const x of d.dues||[])if(x.status==='pending'&&x.due_on<today)reminders.set(x.student_id,(reminders.get(x.student_id)||0)+Number(x.amount));
+  const debts=d.crm_students.filter(s=>reminders.has(s.id));
+  p.innerHTML='<div class="report-body"><h2>Caja de hoy</h2>'+infoList([['Efectivo',clp(v.manual.cash)],['Transferencias',clp(v.manual.transfer)],['Otros',clp(v.manual.other)],['Tarjetas aprobadas',clp(v.card)],['Gastos',clp(v.cost)],['Resultado del día',clp(total-v.cost)]])+
+   '<details><summary>Gastos del día ('+clp(v.cost)+')</summary><form id="expense-form"><label>Concepto<input name="concept" required minlength="2" maxlength="140"></label><label>Monto en pesos<input name="amount" inputmode="numeric" type="number" min="1" max="999999999" required></label><button class="portal-cta">Registrar gasto</button></form>'+v.expenses.map(x=>'<p>'+esc(x.concept)+' · '+clp(x.amount)+'</p>').join('')+'</details>'+
+   '<h2>Últimos 30 días</h2>'+infoList([['Con asistencia',ac.active+' alumnos'],['Volvieron del período anterior',ac.previous?ac.retained+' de '+ac.previous+' ('+Math.round(ac.retained/ac.previous*100)+' %)':'Sin período anterior'],['Cupos reservados',recent.length+' de '+capacity],['Asistencias',present.length+' de '+recent.length+' reservas']])+
+   '<details><summary>Dos o más ausencias ('+atRisk.length+')</summary>'+atRisk.slice(0,50).map(s=>'<button class="community-link" data-id="'+esc(s.id)+'">'+esc(s.name)+' · '+missed.get(s.id)+' faltas</button>').join('')+'</details>'+
+   '<details><summary>Recordatorios de deuda ('+(Array.isArray(d.dues)?debts.length:'sin datos')+')</summary>'+debts.slice(0,50).map(s=>{const amount=reminders.get(s.id),href=whatsappReminder(s,amount);return '<div class="student-portal-row"><span>'+esc(s.name)+' · '+clp(amount)+'</span>'+(href?'<a class="community-link" href="'+esc(href)+'" rel="noopener noreferrer" target="_blank">WhatsApp ↗</a>':'<button data-id="'+esc(s.id)+'">Ver ficha</button>')+'</div>'}).join('')+'</details>'+
+   '<h2>Seguimiento de chats</h2>'+infoList(counts)+'<button data-inbox class="community-link">Abrir conversaciones</button><h2>Clases de prueba</h2><button class="community-link" data-requests>Gestionar solicitudes</button>'+
+   (v.leads.map((r,i)=>'<div class="student-portal-row"><div><strong>'+esc(r.name)+'</strong><small>'+esc(r.class_name)+' · '+esc(date(r.starts_at))+'</small><small>'+ (r.attended?'Asistió':r.status==='pending'?'Solicitud pendiente':Date.parse(r.starts_at)<Date.now()?'Revisar asistencia':'Reserva confirmada')+'</small></div>'+(r.thread?'<button data-thread-index="'+i+'">Chat</button>':'<a class="community-link" href="mailto:'+esc(encodeURIComponent(r.email).replace('%40','@'))+'">Correo</a>')+'</div>').join('')||'<p>Sin solicitudes recientes.</p>')+'</div>';
+  for(const b of p.querySelectorAll('[data-id]'))b.onclick=()=>{el.close();uiOpen('student-detail',b.dataset.id)};
+  p.querySelector('[data-inbox]').onclick=()=>{el.close();sijakChat(true)};
+  p.querySelector('[data-requests]').onclick=()=>{el.close();tab='Más';morePage='portal';portalState=null;uiDetail=null;render();action(loadPortal)};
+  for(const b of p.querySelectorAll('[data-thread-index]'))b.onclick=()=>{const r=v.leads[b.dataset.threadIndex];el.close();sijakChat(true,'',{id:r.thread,label:r.email,stage:r.stage})};
+  const f=p.querySelector('#expense-form');let nonce,previous;
+  f.onsubmit=async e=>{e.preventDefault();e.stopPropagation();const data=Object.fromEntries(new FormData(f));if(!confirm('¿Registrar '+clp(data.amount)+' en gastos de hoy?'))return;
+   const key=JSON.stringify(data);if(previous!==key){nonce=crypto.randomUUID();previous=key}
+   f.querySelector('button').disabled=true;try{draw(await callOps({action:'expense',...data,nonce}));el.querySelector('[role=status]').textContent='Gasto registrado.'}catch(x){el.querySelector('[role=status]').textContent=x.message;f.querySelector('button').disabled=false}
+  }
+ }
+ try{draw(await callOps({action:'summary'}))}catch(x){p.textContent=x.message}
+}
+function addressLink(a){
+ const t=String(a.address||'').trim();if(!t)return '';
+ if(/^(?:https?:\/\/)?(?:www\.)?(?:instagram\.com|facebook\.com|tiktok\.com|maps\.app\.goo\.gl|maps\.google\.com)\/[\w./@?=%&+-]+$/i.test(t)){
+  return '<a href="https://'+esc(t.replace(/^https?:\/\//i,''))+'" target="_blank" rel="noopener noreferrer">'+esc(t)+' ↗</a>'
+ }
+ if(/^(?:\w+:|www\.|@)|^[^\s]+\.[a-z]{2,}(?:\/|$)/i.test(t))return '<span>'+esc(t)+'</span>';
+ return '<a target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent([t,a.city,a.country].filter(Boolean).join(', '))+'">'+esc(t)+' ↗</a>'
+}
+// Small Open XML workbook with UTF-8 inline strings. Cells are never formulas.
+function excelBook(rows){
+ const enc=new TextEncoder(),parts=[],directory=[];let offset=0;
+ const u16=n=>[n&255,n>>>8&255],u32=n=>[...u16(n),...u16(n>>>16)];
+ const crcTable=Array.from({length:256},(_,n)=>{for(let i=0;i<8;i++)n=(n&1)?0xedb88320^(n>>>1):n>>>1;return n});
+ function file(path,body){
+  const name=enc.encode(path),data=enc.encode(body);let crc=-1;
+  for(const n of data)crc=crcTable[(crc^n)&255]^(crc>>>8);
+  const header=[...u16(20),...u16(0),...u16(0),...u16(0),...u16(33),...u32(~crc),...u32(data.length),...u32(data.length),...u16(name.length),...u16(0)];
+  const local=Uint8Array.from([...u32(0x04034b50),...header,...name]);
+  directory.push(Uint8Array.from([...u32(0x02014b50),...u16(20),...header,...Array(10).fill(0),...u32(offset),...name]));
+  parts.push(local,data);offset+=local.length+data.length
+ }
+ const ns='http://schemas.openxmlformats.org/',rel=ns+'officeDocument/2006/relationships',main=ns+'spreadsheetml/2006/main';
+ file('[Content_Types].xml','<Types xmlns="'+ns+'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>');
+ const link=(kind,target)=>'<Relationships xmlns="'+ns+'package/2006/relationships"><Relationship Id="rId1" Type="'+rel+'/'+kind+'" Target="'+target+'"/></Relationships>';
+ file('_rels/.rels',link('officeDocument','xl/workbook.xml'));
+ file('xl/workbook.xml','<workbook xmlns="'+main+'" xmlns:r="'+rel+'"><sheets><sheet name="Alumnos" sheetId="1" r:id="rId1"/></sheets></workbook>');
+ file('xl/_rels/workbook.xml.rels',link('worksheet','worksheets/sheet1.xml'));
+ const last=String.fromCharCode(64+rows[0].length)+rows.length;
+ file('xl/worksheets/sheet1.xml','<worksheet xmlns="'+main+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="'+rows[0].length+'" width="30" customWidth="1"/></cols><sheetData>'+rows.map((r,i)=>'<row r="'+(i+1)+'">'+r.map((v,j)=>'<c r="'+String.fromCharCode(65+j)+(i+1)+'" t="inlineStr"><is><t xml:space="preserve">'+esc(String(v??'').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,''))+'</t></is></c>').join('')+'</row>').join('')+'</sheetData><autoFilter ref="A1:'+last+'"/></worksheet>');
+ const count=directory.length;
+ return new Blob([...parts,...directory,Uint8Array.from([...u32(0x06054b50),0,0,0,0,...u16(count),...u16(count),...u32(directory.reduce((n,x)=>n+x.length,0)),...u32(offset),0,0])],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})
+}
+async function readStudentWorkbook(file){
+ const bytes=new Uint8Array(await file.arrayBuffer()),data=new DataView(bytes.buffer),dec=new TextDecoder();
+ const u32=i=>data.getUint32(i,true),u16=i=>data.getUint16(i,true);
+ let end=bytes.length-22;while(end>=0&&u32(end)!==0x06054b50)end--;
+ if(end<0||u16(end+10)>500)throw Error();
+ const entries=new Map();let at=u32(end+16);
+ for(let i=0;i<u16(end+10);i++){
+  if(u32(at)!==0x02014b50)throw Error();
+  const n=u16(at+28),key=dec.decode(bytes.subarray(at+46,at+46+n));
+  entries.set(key,{method:u16(at+10),size:u32(at+20),raw:u32(at+24),local:u32(at+42)});
+  at+=46+n+u16(at+30)+u16(at+32)
+ }
+ async function xml(path){
+  const entry=entries.get(path);if(!entry||entry.raw>2000000||![0,8].includes(entry.method))throw Error();
+  const {local,method,size}=entry;if(u32(local)!==0x04034b50)throw Error();
+  const start=local+30+u16(local+26)+u16(local+28);
+  let raw=bytes.subarray(start,start+size);
+  if(method===8){
+   const reader=new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(),chunks=[];let total=0;
+   for(;;){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>2000000){await reader.cancel();throw Error()}chunks.push(value)}
+   raw=new Uint8Array(await new Blob(chunks).arrayBuffer())
+  }
+  if(raw.length!==entry.raw)throw Error();const content=dec.decode(raw);
+  if(/<!DOCTYPE|<!ENTITY/i.test(content))throw Error();
+  const doc=new DOMParser().parseFromString(content,'application/xml');if(doc.querySelector('parsererror'))throw Error();return doc
+ }
+ const sheet=await xml('xl/worksheets/sheet1.xml'),strings=entries.has('xl/sharedStrings.xml')?[...(await xml('xl/sharedStrings.xml')).getElementsByTagNameNS('*','si')].map(x=>x.textContent):[];
+ const out=[];for(const row of sheet.getElementsByTagNameNS('*','row')){
+  const cells=[];for(const c of row.getElementsByTagNameNS('*','c')){
+   const col=c.getAttribute('r')?.match(/^([A-Z]+)\d+$/)?.[1];if(!col||col.length>1)continue;
+   if(c.getElementsByTagNameNS('*','f').length)throw Error();
+   const t=c.getAttribute('t'),val=c.getElementsByTagNameNS('*','v')[0]?.textContent||'';
+   const j=col.charCodeAt(0)-65;
+   let value=t==='s'?strings[Number(val)]:t==='inlineStr'?c.textContent:val;
+   if(out.length&&/^(fecha de nacimiento|fecha nacimiento|nacimiento|birth date|birthdate)$/.test(importHeader(out[0][j]))&&/^\d{4,5}$/.test(value))value=new Date((Number(value)-25569)*86400000).toISOString().slice(0,10);
+   cells[j]=String(value??'').replace(/[\r\n\t]/g,' ')
+  }
+  if(cells.some(Boolean))out.push(cells);if(out.length>201)throw Error()
+ }
+ return out.map(r=>r.map(x=>'"'+x.replaceAll('"','""')+'"').join('\t')).join('\n')
 }
 const communityStyle=document.createElement('style');communityStyle.textContent=`
 .community-actions,.chat-title,.chat-compose,.community-top,.community-auth{display:flex;gap:10px;align-items:center;justify-content:space-between}
@@ -871,7 +972,7 @@ function render(){
   if(key==='stop-plan'&&manager&&paid&&assignments.some(x=>x.student_id===id)){app.innerHTML=uiHeading('Finalizar plan')+'<section class="ui-form">'+form('monthly-billing','<input type="hidden" name="action" value="stop"><input type="hidden" name="student_id" value="'+esc(id)+'"><p>Las cuotas ya generadas se mantienen. No se crearán nuevas cuotas en los próximos meses.</p>','Finalizar plan')+'</section>';return}
 
   if(key==='import-students'&&manager&&paid){
-   app.innerHTML=uiHeading('Importar alumnos')+'<section class="ui-form"><p class="muted">Carga un CSV de Excel o pega las filas de tu planilla. Hasta 200 alumnos por importación.</p><form data-form="import-preview"><div class="fields"><label class="import-file">Elegir archivo CSV<input type="file" id="student-import-file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values"></label><a class="import-template" download="alumnos-sijak.csv" href="data:text/csv;charset=utf-8,%EF%BB%BFNombre%20y%20apellido%3BCorreo%3BTel%C3%A9fono%3BFecha%20de%20nacimiento%0D%0A">Descargar plantilla CSV</a><label>O pegar desde Excel / Google Sheets<textarea id="student-import-text" name="raw" rows="6" placeholder="Nombre y apellido;Correo;Teléfono;Fecha de nacimiento">'+esc(importDraft)+'</textarea></label><p class="muted">Nombre y correo obligatorios. Teléfono y fecha de nacimiento opcionales (DD/MM/AAAA).</p><button class="submit">Revisar alumnos</button></div></form></section>';return;
+   app.innerHTML=uiHeading('Importar alumnos')+'<section class="ui-form"><p class="muted">Carga un XLSX o CSV de Excel o pega las filas de tu planilla. Hasta 200 alumnos por importación.</p><form data-form="import-preview"><div class="fields"><label class="import-file">Elegir archivo XLSX o CSV<input type="file" id="student-import-file" accept=".xlsx,.csv,.tsv,.txt,text/csv,text/tab-separated-values"></label><a class="import-template" download="alumnos-sijak.csv" href="data:text/csv;charset=utf-8,%EF%BB%BFNombre%20y%20apellido%3BCorreo%3BTel%C3%A9fono%3BFecha%20de%20nacimiento%0D%0A">Descargar plantilla CSV</a><label>O pegar desde Excel / Google Sheets<textarea id="student-import-text" name="raw" rows="6" placeholder="Nombre y apellido;Correo;Teléfono;Fecha de nacimiento">'+esc(importDraft)+'</textarea></label><p class="muted">Nombre y correo obligatorios. Teléfono y fecha de nacimiento opcionales (DD/MM/AAAA).</p><button class="submit">Revisar alumnos</button></div></form></section>';return;
   }
   if(key==='import-review'&&manager&&paid&&importPreview){const {students:rows,errors}=importPreview;const seen=new Set(students.map(x=>x.name.trim().toLowerCase()+'|'+x.email.trim().toLowerCase()));let duplicateCount=0;const items=rows.map(x=>{const k=x.name.toLowerCase()+'|'+x.email.toLowerCase(),dupe=seen.has(k);seen.add(k);if(dupe)duplicateCount++;return uiRow(x.name,x.email,dupe?'Ya existe':'Nuevo')}).join('');app.innerHTML=uiHeading('Revisar importación')+'<div class="import-summary"><strong>'+ (rows.length-duplicateCount)+' nuevos</strong><small>'+duplicateCount+' duplicados omitidos · '+errors.length+' filas con error</small></div>'+ (errors.length?'<div class="import-errors" role="alert">'+errors.map(e=>'<p>'+esc(e)+'</p>').join('')+'</div>':'')+'<div class="ui-group">'+items+'</div>'+ (errors.length?uiButton('Corregir datos','import-students'):rows.length>duplicateCount?form('students/import','<p class="muted">No se modificarán alumnos existentes ni se generarán cobros.</p>','Importar '+(rows.length-duplicateCount)+' alumnos'):uiEmpty('No hay alumnos nuevos'))+ '<button type="button" class="secondary" data-ui="import-students">Editar lista</button>';return}
   if(key==='bulk-pay'&&manager&&paid){const selected=financeMonth||month,items=dues.filter(x=>x.status==='pending'&&x.due_on.startsWith(selected)).sort((x,y)=>(students.find(s=>s.id===x.student_id)?.name||'').localeCompare(students.find(s=>s.id===y.student_id)?.name||'','es')||x.due_on.localeCompare(y.due_on));app.innerHTML=uiHeading('Registrar pagos')+'<p class="muted bulk-period">'+esc(fmtDay(selected+'-01',{month:'long',year:'numeric'}))+'</p>'+ (items.length?'<form data-form="bulk-pay"><div class="bulk-method">'+select('Método de pago','method','<option value="transfer">Transferencia</option><option value="cash">Efectivo</option><option value="other">Otro</option>')+'</div><label class="bulk-all"><input type="checkbox" data-bulk-all> '+(items.length>200?'Seleccionar primeras 200':'Seleccionar todos')+'</label><div class="ui-group bulk-list">'+items.map(x=>'<label class="bulk-row"><input type="checkbox" name="due_ids" value="'+esc(x.id)+'" data-amount="'+Number(x.amount)+'"><span><strong>'+esc(students.find(s=>s.id===x.student_id)?.name||'Alumno')+'</strong><small>'+esc((x.concept?x.concept+' · ':'')+(x.due_on<today?'Venció ':'Vence ')+fmtDay(x.due_on,{day:'numeric',month:'short'}))+'</small></span><strong>'+clp(x.amount)+'</strong></label>').join('')+'</div><section class="bulk-footer"><strong data-bulk-summary>0 seleccionadas · '+clp(0)+'</strong><button class="submit" disabled>Registrar pagos</button></section></form>':uiEmpty('No hay cuotas pendientes en este mes'));return}
@@ -917,6 +1018,7 @@ function render(){
   app.innerHTML+='<div class="agenda-toolbar"><label class="agenda-period-picker"><span>'+esc(period)+'</span>'+navIcon('M6 9l6 6 6-6')+'<input type="date" id="ui-agenda-date" value="'+esc(agendaDay)+'" aria-label="Elegir fecha"></label><button type="button" class="agenda-today" data-ui="today">Hoy</button><label class="agenda-mode"><select id="agenda-view-mode" aria-label="Vista de agenda">'+['Semana','Mes',...(agendaMode==='Día'?['Día']:[])].map(x=>'<option value="'+x+'"'+(agendaMode===x?' selected':'')+'>'+x+'</option>').join('')+'</select>'+navIcon('M6 9l6 6 6-6')+'</label></div><div class="agenda-week-nav">'+previousArrow+(agendaMode==='Semana'?'<div class="ui-week">'+Array.from({length:7},(_,i)=>{const k=shiftDay(weekStart,i),hasClasses=[...classes,...events].some(c=>uiDay(c.starts_at)===k);return '<button type="button" data-ui="agenda-date" data-id="'+k+'" class="'+(k===agendaDay?'active ':'')+(k===today?'today':'')+'" aria-pressed="'+String(k===agendaDay)+'"><small>'+['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'][i]+'</small><span>'+Number(k.slice(-2))+'</span><i class="ui-week-dot'+(hasClasses?' has-classes':'')+'" aria-hidden="true"></i></button>'}).join('')+ '</div>':'<span class="agenda-other-period">'+esc(period)+'</span>')+nextArrow+'</div>' +(d.events===null?'<p class="muted">No pudimos cargar los eventos. <button type="button" class="ui-text-link" data-ui="retry-events">Reintentar</button></p>':'')+agendaContent;
  }
  if(tab==='Finanzas'){
+  if(manager&&paid)app.innerHTML+='<button data-community="reports" class="ui-text-link">Caja, gastos y actividad</button>';
   app.innerHTML+='<div class="finance-period"><button type="button" data-ui="finance-month" data-id="'+monthShift(selected,-1)+'" aria-label="Mes anterior">'+navIcon('M15 18l-6-6 6-6')+'</button><strong>'+esc(fmtDay(selected+'-01',{month:'long',year:'numeric'}))+'</strong><button type="button" data-ui="finance-month" data-id="'+monthShift(selected,1)+'" aria-label="Mes siguiente" '+(selected>=month?'disabled':'')+'>'+navIcon('M9 18l6-6-6')+'</button></div>'+
   '<section class="finance-summary"><small>Ingresos del mes</small><strong class="finance-total">'+clp(collected)+'</strong><div class="finance-bar" role="progressbar" aria-label="Cuotas del mes pagadas" aria-valuenow="'+ratio+'" aria-valuemin="0" aria-valuemax="100"><span style="width:'+ratio+'%"></span></div><div class="finance-summary-metrics"><span><small>Por cobrar</small><strong>'+clp(pending+overdue)+'</strong></span><span><small>Cuotas pagadas</small><strong>'+ratio+'%</strong></span></div></section>'+
   (manager&&paid&&periodOpen.length?'<button type="button" class="ui-primary bulk-pay-entry" data-ui="bulk-pay">'+navIcon('M5 12l4 4L19 6')+'Registrar pagos</button>':'')+
@@ -935,7 +1037,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-ui]');if(!
 // Native disclosure stays on the current page; outside click and Escape close it.
 document.addEventListener('click',e=>{if(!e.target.closest('.ui-add-menu'))document.querySelector('.ui-add-menu[open]')?.removeAttribute('open')});
 document.addEventListener('keydown',e=>{const menu=document.querySelector('.ui-add-menu[open]');if(e.key==='Escape'&&menu){menu.removeAttribute('open');menu.querySelector('summary')?.focus()}});
-document.addEventListener('change',async e=>{const f=e.target.form;if(f?.dataset.form==='finance-assign'){updateFinanceAssignment(f,e.target);return}if(f?.dataset.form==='bulk-pay'){if(e.target.matches('[data-bulk-all]')){const checked=e.target.checked;[...f.querySelectorAll('[name="due_ids"]')].forEach((x,i)=>{x.checked=checked&&i<200})}bulkPaySummary(f);return}if(e.target.id==='student-import-file'){const file=e.target.files?.[0];if(!file)return;if(file.size>150000){msg('El archivo es demasiado grande. Divide la lista en grupos de hasta 200 alumnos.');return}try{const raw=await file.text();if(e.target.isConnected){importDraft=raw;f.elements.raw.value=raw;status.textContent=''}}catch{msg('No se pudo leer el archivo.')}}});
+document.addEventListener('change',async e=>{const f=e.target.form;if(f?.dataset.form==='finance-assign'){updateFinanceAssignment(f,e.target);return}if(f?.dataset.form==='bulk-pay'){if(e.target.matches('[data-bulk-all]')){const checked=e.target.checked;[...f.querySelectorAll('[name="due_ids"]')].forEach((x,i)=>{x.checked=checked&&i<200})}bulkPaySummary(f);return}if(e.target.id==='student-import-file'){const file=e.target.files?.[0];if(!file)return;const xlsx=/\.xlsx$/i.test(file.name);if(file.size>(xlsx?1500000:150000)){msg('El archivo es demasiado grande. Divide la lista en grupos de hasta 200 alumnos.');return}try{const raw=xlsx?await readStudentWorkbook(file):await file.text();if(e.target.isConnected){importDraft=raw;f.elements.raw.value=raw;status.textContent=''}}catch{msg('Revisa la primera hoja. Usa hasta 200 filas sin fórmulas o guarda como CSV.')}}});
 document.addEventListener('input',e=>{if(e.target.id!=='ui-student-search')return;studentSearch=e.target.value;studentPage=0;const pos=e.target.selectionStart;render();const el=$('#ui-student-search');el.focus();el.setSelectionRange(pos,pos)});
 document.addEventListener('change',e=>{const f=e.target.form;if(f?.dataset.form!=="classes")return;if(e.target.id==="repeat-weekly"){const options=f.querySelector("#class-repeat-options");options.hidden=!e.target.checked;options.disabled=!e.target.checked}if(e.target.id==="repeat-weekly"||e.target.name==="starts_at"){const toggle=f.elements.repeat_weekly;if(!toggle?.checked)return;const days=[...f.querySelectorAll('[name="repeat_days"]')];if(days.some(day=>day.checked))return;const start=new Date(f.elements.starts_at.value);if(Number.isFinite(start.getTime())){const selected=days.find(day=>Number(day.value)===start.getDay());if(selected)selected.checked=true}}});
 document.addEventListener('change',e=>{if(e.target.id==='agenda-view-mode'&&['Semana','Mes','Día'].includes(e.target.value)){agendaMode=e.target.value;render();return}if(e.target.id==='ui-agenda-date'&&e.target.value){agendaDay=e.target.value;render()}});
