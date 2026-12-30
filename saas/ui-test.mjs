@@ -490,13 +490,13 @@ console.log('OK: universal tables, header selection, amounts, locale dates, outg
 
 // Contextual actions stay in their operational module, leaving Inicio and Más uncluttered.
 vm.runInContext(`me={email:'test@example.invalid',memberships:[{role:'owner',academies:{id:'c',name:'Demo'}}]};academy='c';dash={academy:{id:'c',name:'Demo',paid_until:'2099-01-01'},crm_students:[{id:'s',name:'Ana',email:'a@example.invalid'}],crm_plans:[],crm_classes:[],crm_bookings:[],crm_subscriptions:[],crm_payments:[],dues:[],assignments:[]};uiDetail=null;morePage=null;tab='Inicio';render()`,context);
-assert.doesNotMatch(app.innerHTML,/data-community=|data-ask|ask-entry/);
+assert.doesNotMatch(app.innerHTML,/data-community=|ask-entry/);assert.match(app.innerHTML,/home-assistant" data-ask/);
 assert.match(app.innerHTML,/Cobrado este mes/);
 vm.runInContext('tab="Más";render()',context);
-for(const entry of ['data-ask','data-community="inbox"','data-page="portal"','data-page="membership"'])assert.ok(app.innerHTML.includes(entry),entry);
+for(const entry of ['data-ui="activity-report"','data-community="inbox"','data-page="portal"','data-page="membership"'])assert.ok(app.innerHTML.includes(entry),entry);
 assert.doesNotMatch(app.innerHTML,/data-community="(?:import|launch|sheet|reports)"/);
 assert.equal((app.innerHTML.match(/data-action="tab"/g)||[]).length,5);
-vm.runInContext('tab="Alumnos";render()',context);assert.match(app.innerHTML,/class="context-tool" data-community="sheet"/);
+vm.runInContext('tab="Alumnos";studentSearch="";render()',context);assert.match(app.innerHTML,/student-view-toggle/);assert.match(app.innerHTML,/Vista actual: Lista/);vm.runInContext("toggleStudentView()",context);assert.match(app.innerHTML,/<table class="student-table"/);assert.match(app.innerHTML,/data-ui="student-detail" data-id="s"/);assert.match(app.innerHTML,/Exportar Excel/);assert.equal(vm.runInContext("studentViewGesture(8,-40)&&studentViewGesture(0,40)&&!studentViewGesture(60,20)",context),true);vm.runInContext("toggleStudentView()",context);assert.match(app.innerHTML,/data-student-card/);
 assert.match(app.innerHTML,/data-ui="import-students"/);
 vm.runInContext('tab="Agenda";render()',context);assert.match(app.innerHTML,/data-ui="import-classes"/);
 assert.doesNotMatch(app.innerHTML,/Importar clases o asistencia/);
@@ -510,6 +510,16 @@ vm.runInContext('dash.academy.paid_until="2000-01-01";render();uiOpen("import-tr
 assert.equal(vm.runInContext('testedModes.length',context),3);
 vm.runInContext('dash.crm_students=[];dash.academy.paid_until="2099-01-01";tab="Más";morePage="academy";render()',context);assert.match(app.innerHTML,/data-community="launch"/);
 vm.runInContext('me.memberships[0].role="instructor";morePage=null;render();uiOpen("import-students");universalImport=previousUniversalImport',context);
-assert.match(app.innerHTML,/data-ask/);assert.doesNotMatch(app.innerHTML,/data-community="(?:import|launch|inbox|sheet|reports)"/);
+assert.doesNotMatch(app.innerHTML,/data-ask|data-ui="activity-report"|data-community="(?:import|launch|inbox|sheet|reports)"/);
 assert.equal(vm.runInContext('testedModes.length',context),3);
 console.log("OK: contextual tools, three import routes, clean navigation, accessible FAB and permissions.");
+
+vm.runInContext('me.memberships[0].role="owner";tab="Finanzas";uiOpen("cash-report")',context);
+assert.match(app.innerHTML,/Caja diaria/);assert.doesNotMatch(app.innerHTML,/<details|<dialog/);
+vm.runInContext('uiOpen("cash-expense")',context);assert.match(app.innerHTML,/Guardar gasto/);assert.equal(vm.runInContext('uiDetail.parent.key',context),'cash-report');
+const cash=vm.runInContext('cashReportMarkup({manual:{cash:3000},card:1000,cost:500,expenses:[{concept:"Arriendo",amount:500,recorded_at:"2026-12-29T12:00:00Z"}]})',context);
+assert.match(cash,/Arriendo/);assert.match(cash,/3\.500/);assert.doesNotMatch(cash,/<details|<dialog|Seguimiento de chats/);
+vm.runInContext('tab="Más";uiOpen("activity-report")',context);assert.match(app.innerHTML,/Actividad/);assert.doesNotMatch(app.innerHTML,/<details|<dialog/);
+vm.runInContext('uiOpen("chat-inbox")',context);assert.match(app.innerHTML,/staff-chat/);assert.doesNotMatch(app.innerHTML,/<dialog/);
+vm.runInContext('uiDetail=null;morePage="account";render()',context);assert.match(app.innerHTML,/account-view/);assert.match(app.innerHTML,/Editar datos personales/);
+console.log("OK: native operations pages, table/list controls, independent chat and readable account.");
