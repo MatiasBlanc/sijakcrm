@@ -1498,7 +1498,7 @@ function assistantIntent(q,internal){
  return best
 }
 function assistantReply(q,v,internal,manager=false,now=Date.now(),interpretation=null){
- if(!internal&&/edad|años|niñ|infantil|prueba gratis/i.test(q)&&v.description)return {text:v.description,actions:[['ask-next','Ver horarios disponibles','Horarios']]};
+ if(!internal&&/edad|años|niñ|infantil|prueba gratis/i.test(q)&&v.description)return {text:/edad|años|infantil|adolescente|adulto|niñ|prueba gratuita/i.test(v.description)?v.description:'La academia todavía no publicó esa información. Puedes consultarla en «Hablar con una persona».',actions:[['ask-next','Ver horarios disponibles','Horarios']]};
  if(!internal&&/sedes?|ubicaci[oó]n|direcci[oó]n/i.test(q)&&v.locations?.length)return {text:[v.address,...v.locations.map(l=>[l.name,l.address,l.city,l.schedule].filter(Boolean).join(' · '))].filter(Boolean).join('\n'),actions:[]};
  const intent=interpretation?.intent||assistantIntent(q,internal),period=interpretation?.period||((tokensForAsk(q).has("hoy"))?"today":"any");
  const answer=(text,actions=[])=>({text,actions});
@@ -1506,7 +1506,7 @@ function assistantReply(q,v,internal,manager=false,now=Date.now(),interpretation
  const upcoming=classes.filter(c=>Date.parse(c.starts_at)>now).sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at));
  if(intent==='schedule'||intent==='reserve'){
   const list=upcoming.filter(c=>internal||Number(c.available)>0).filter(c=>period==='today'?uiDay(c.starts_at)===uiDay(now):period==='tomorrow'?uiDay(c.starts_at)===shiftDay(uiDay(now),1):period==='week'?Date.parse(c.starts_at)<now+7*86400000:true).slice(0,4);
-  return answer(list.length?list.map(c=>c.name+' · '+fmtDay(uiDay(c.starts_at),{weekday:'short',day:'numeric',month:'short'})+' · '+agendaTime(c.starts_at)+(internal?'':' · '+c.available+' cupos')).join('\n'):'No encontré horarios disponibles para esa consulta.',internal?[['Agenda','Ver agenda']]:list.map(c=>['reserve','Solicitar '+c.name+' · '+agendaTime(c.starts_at),c.id]))
+  return answer(list.length?list.map(c=>c.name+' · '+fmtDay(uiDay(c.starts_at),{weekday:'short',day:'numeric',month:'short'})+' · '+agendaTime(c.starts_at)+(internal?'':' · '+c.available+' cupos')).join('\n'):'No encontré horarios disponibles para esa consulta.',internal?[['Agenda','Ver agenda']]:list.map(c=>['reserve','Solicitar '+c.name+' · '+fmtDay(uiDay(c.starts_at),{weekday:'short',day:'numeric',month:'short'})+' · '+agendaTime(c.starts_at),c.id]))
  }
  if(!internal&&intent==='contact')return answer([v.address,v.city,v.contact].filter(Boolean).join(' · ')||'La academia aún no publicó datos de contacto.');
  if(intent==='price'){

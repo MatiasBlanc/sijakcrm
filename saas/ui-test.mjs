@@ -470,3 +470,6 @@ assert.equal(vm.runInContext("localCommand('Cambiar horario')",context),'resched
 assert.equal(vm.runInContext("localCommand('Caja de hoy')",context),'cash');
 assert.equal(vm.runInContext("assistantReply('Edades',{description:'Desde 8 años'},false).text",context),'Desde 8 años');
 console.log('OK: guided actions and transfer matching');
+const slots=vm.runInContext("assistantReply('Horarios',{classes:[4,11].map(id=>({id,name:'Adulto',available:4,starts_at:new Date(Date.UTC(2027,0,id,23)).toISOString()}))},false,false,Date.UTC(2027,0,1),{intent:'schedule'}).actions",context);
+assert.equal(slots.length,2);
+assert.notEqual(slots[0][1],slots[1][1]);
