@@ -969,13 +969,28 @@ const moreRow=(id,note="")=>{
  const item=moreItems[id];
  return '<button type="button" class="more-row" data-action="'+"more-open"+'" '+'data-page="'+id+'"'+'><span class="more-icon'+(id==="membership"?" more-sijak":"")+'">'+(moreLogos[id]?'<img src="'+moreLogos[id]+'" alt="" aria-hidden="true">':navIcon(item.icon))+'</span><span class="more-row-label">'+item.title+'</span>'+(note?'<span class="more-note">'+esc(note)+'</span>':'')+'<span class="more-chevron">'+navIcon("M9 18l6-6-6-6")+'</span></button>'
 };
-const moreGroup=(title,rows)=>'<section class="more-group">'+rows.join("")+'</section>';
+// One discoverable destination for secondary tools, using the same flat list
+// row pattern as account settings rather than competing dashboard buttons.
+const moreGroup=(title,rows)=>rows.length?'<section class="more-group" aria-label="'+esc(title)+'"><h2>'+esc(title)+'</h2>'+rows.join("")+'</section>':'';
+const moreTool=(title,icon,attributes,description='')=>'<button type="button" class="more-row more-tool" '+attributes+'><span class="more-icon">'+navIcon(icon)+'</span><span class="more-row-label">'+esc(title)+(description?'<small>'+esc(description)+'</small>':'')+'</span><span class="more-chevron">'+navIcon("M9 18l6-6-6-6")+'</span></button>';
 const isManager=()=>{const membership=me.memberships.find(x=>x.academies.id===dash.academy.id);return ['owner','admin'].includes(membership?.role)};
 const academyCard=a=>'<button type="button" class="academy-card" data-action="more-open" data-page="academy" aria-label="'+(isManager()?'Editar mi academia':'Mi academia')+'"><span class="academy-card-icon">'+academyLogoImage(a.logo_data)+'</span><span class="academy-card-content"><small>Mi academia</small><strong>'+esc(a.name)+'</strong><span>'+esc(a.city||a.country||'')+'</span></span><span class="academy-card-edit">'+navIcon(isManager()?'M12 20h9 M16 4l4 4-11 11H5v-4z':'M9 18l6-6-6-6')+'</span></button>';
-const moreMenu=(d,paid)=>'<nav class="more-menu" aria-label="Opciones de Más">'+academyCard(d.academy)+
- moreGroup("Academia",[moreRow("membership",Date.parse(d.academy.trial_until)>Date.now()&&!(Date.parse(d.academy.paid_until)>Date.now())?"Prueba":paid?"Activa":"Pendiente"),moreRow("invites"),...(isManager()?[moreRow("portal")]:[])])+
- moreGroup("Integraciones",[moreRow("mp",!merchantBillingEnabled?"No disponible":d.connected?"Conectado":"Sin conectar"),moreRow("whatsapp","Contacto público")])+
- moreGroup("Cuenta",[moreRow("account")])+'</nav>';
+const moreMenu=(d,paid)=>{
+ const manager=isManager(),empty=!d.crm_classes.length&&!d.crm_plans.length&&!d.crm_students.length;
+ const tools=[moreTool("Asistente SIJAK","M4 4h16v12H9l-5 4z M8 9h8 M8 12h4","data-ask","Haz preguntas sobre tu academia")];
+ if(manager&&paid){
+  tools.push(moreTool("Importar datos","M12 3v12 M7 10l5 5 5-5 M4 16v5h16v-5","data-community=\"import\"","Excel, CSV y cartolas"));
+  if(empty)tools.push(moreTool("Configurar academia","M12 3v18 M3 12h18","data-community=\"launch\"","Crea tu primera clase y página"));
+ }
+ if(manager){
+  if(d.crm_students.length)tools.push(moreTool("Planilla de alumnos","M3 4h18v16H3z M3 9h18 M3 14h18 M9 4v16 M15 4v16","data-community=\"sheet\"","Consulta y exporta registros"));
+  tools.push(moreTool("Actividad y caja","M3 3v18h18 M7 17v-5 M12 17V7 M17 17v-8","data-community=\"reports\"","Ingresos, gastos y actividad"));
+ }
+ const community=manager?[moreTool("SIJAK Chat","M4 4h16v12H9l-5 4z M8 8h8 M8 12h5","data-community=\"inbox\"","Conversaciones con alumnos e interesados"),moreRow("portal"),moreRow("invites")]:[moreRow("invites")];
+ return '<nav class="more-menu" aria-label="Opciones de Más">'+academyCard(d.academy)+
+ moreGroup("Herramientas",tools)+moreGroup("Comunidad",community)+
+ moreGroup("Configuración",[moreRow("membership",Date.parse(d.academy.trial_until)>Date.now()&&!(Date.parse(d.academy.paid_until)>Date.now())?"Prueba":paid?"Activa":"Pendiente"),moreRow("mp",!merchantBillingEnabled?"No disponible":d.connected?"Conectado":"Sin conectar"),moreRow("whatsapp","Contacto público"),moreRow("account")])+'</nav>';
+};
 const editInput=(label,name,value='',type='text',attrs='')=>'<label>'+label+'<input type="'+type+'" name="'+name+'" value="'+esc(value)+'" '+attrs+'></label>';
 const editSelect=(label,name,values,selected)=>'<label>'+label+'<select name="'+name+'" required><option value="">Selecciona</option>'+values.map(([v,l])=>'<option value="'+esc(v)+'" '+(String(v)===String(selected)?'selected':'')+'>'+esc(l)+'</option>').join('')+'</select></label>';
 const sameOptions=values=>values.map(v=>[v,v]);
@@ -1320,12 +1335,11 @@ function render(){
  app.innerHTML=primaryNav()+(tab==='Más'&&morePage?moreHeading():'<div class="page-heading'+(tab==='Agenda'?' agenda-page-heading':'')+'"><h1>'+title+'</h1>'+add+'</div>');
  if(tab==='Más'&&morePage==='invites'&&refMode&&refData){app.innerHTML+=referralUI(refMode,students,paid);return}
  if(tab==='Inicio'){
-  if(manager&&paid)app.innerHTML+='<button class="ui-text-link" data-community="import">Importación inteligente</button>';
-  if(manager&&paid&&!d.crm_classes.length&&!d.crm_plans.length&&!students.length)app.innerHTML+='<button class="submit" data-community="launch">Configurar mi primera clase y página</button>';
-  app.innerHTML+=askEntry()+(manager?'<div class="community-actions"><button data-community="inbox">SIJAK Chat</button><button data-community="reports">Actividad y caja</button></div>':'')+(trial?uiRow('Prueba gratuita',date(a.trial_until),'','membership'):!paid?uiRow('Membresía pendiente','','','membership'):'')+metricLine([['Alumnos',students.length],['Cobrado este mes',clp(gross+monthlyPaid)]]);
+  app.innerHTML+=metricLine([['Alumnos',students.length],['Cobrado este mes',clp(gross+monthlyPaid)]])+(!paid?uiRow('Membresía pendiente','','','membership'):'');
   const pending=((hasBalance.length+overdueDues.length)?uiRow('Cuotas vencidas','',String(hasBalance.length+overdueDues.length),'charges'):'')+(todayClasses.length?uiRow('Clases de hoy','',String(todayClasses.length),'today'):'');
   if(pending)app.innerHTML+='<h2 class="ui-section-title">Pendientes</h2>'+pending;
   if(upcoming.length)app.innerHTML+='<div class="ui-section-heading"><h2 class="ui-section-title">Próximas clases</h2><button type="button" class="ui-text-link" data-ui="today">Ver agenda</button></div>'+upcoming.map(c=>uiRow(c.name,fmtDay(uiDay(c.starts_at),{weekday:'short',day:'numeric',month:'short'})+' · '+localTime(c.starts_at),d.crm_bookings.filter(b=>b.class_id===c.id).length+'/'+c.capacity,'class-detail',c.id)).join('');
+  else if(paid)app.innerHTML+='<section class="home-empty"><h2 class="ui-section-title">Próximas clases</h2><p class="muted">No hay próximas clases programadas.</p></section>';
  }
  if(tab==='Alumnos'){
   const normalize=v=>String(v||'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLocaleLowerCase('es');
@@ -1774,5 +1788,21 @@ const askStyle=document.createElement('style');askStyle.textContent=`
 .ask-modal[open]{display:flex;flex-direction:column;gap:12px;height:min(680px,88dvh)}.ask-modal::backdrop{background:#10131066}
 .ask-modal header,.ask-modal form{position:static;display:flex;align-items:center;justify-content:space-between;gap:8px}.ask-modal input{min-width:0;flex:1;font-size:16px}.ask-modal button{min-height:46px;padding:10px 14px}.ask-modal header button,.ask-options button,.ask-log button{background:white;color:#151712;border:1px solid #d5d8ce}.ask-log{overflow:auto;flex:1}.ask-log p{white-space:pre-line;overflow-wrap:anywhere;padding:12px;background:white;border-radius:14px;margin:8px 15% 8px 0}.ask-log .mine{background:#20231e;color:white;margin:8px 0 8px 15%}.ask-options{display:flex;flex-wrap:wrap;gap:6px}.ask-log button{width:100%;text-align:left;margin:3px 0}
 `;document.head.append(askStyle);
+
+
+const navigationCleanupStyles=document.createElement('style');navigationCleanupStyles.textContent=`
+body.signed-in .more-menu{gap:20px}
+body.signed-in .more-menu .more-group{border-top:0;padding-top:0}
+body.signed-in .more-menu .more-group h2{font-size:13px;color:#62665e;font-weight:650;margin:0 0 5px;letter-spacing:0}
+body.signed-in .more-menu .more-row{min-height:58px;padding:9px 0;gap:12px}
+body.signed-in .more-menu .more-icon{width:32px;height:32px}
+body.signed-in .more-menu .more-row-label small{font-size:12px;font-weight:450;color:#62665e;line-height:1.35}
+body.signed-in .more-menu .more-note{font-size:12px;color:#62665e;text-align:right;max-width:30%;overflow-wrap:anywhere}
+body.signed-in .more-menu .more-chevron{margin-left:2px}
+body.signed-in .more-menu .more-group .more-row:last-child{border-bottom:1px solid var(--border)}
+body.signed-in .home-empty{margin-top:20px}
+body.signed-in .home-empty p{font-size:14px;margin:8px 0}
+@media(max-width:360px){body.signed-in .more-menu .more-row{gap:8px}body.signed-in .more-menu .more-note{max-width:27%;font-size:11px}}
+`;document.head.append(navigationCleanupStyles);
 
 start();

@@ -81,7 +81,7 @@ vm.runInContext('agendaDay="2027-01-03";render()',context);assert.match(app.inne
 vm.runInContext('agendaMode="Mes";render()',context);assert.match(app.innerHTML,/Clase de enero/);assert.match(app.innerHTML,/Fuera de semana siguiente/);assert.doesNotMatch(app.innerHTML,/Juvenil y adulto/);
 vm.runInContext('agendaMode="Semana";agendaDay="2027-01-07";dash.crm_classes=[];render()',context);assert.match(app.innerHTML,/No hay actividades programadas esta semana/);
 vm.runInContext('tab="Más";morePage=null;render()',context);
-assert.doesNotMatch(app.innerHTML,/ui-academy-profile|<h2>|<form|<input/);
+assert.doesNotMatch(app.innerHTML,/ui-academy-profile|<form|<input/);
 vm.runInContext('morePage="invites";render()',context);
 assert.match(app.innerHTML,/data-id="student"/);assert.match(app.innerHTML,/data-id="academy"/);
 vm.runInContext('dash.academy.paid_until="2000-01-01";morePage="membership";render()',context);
@@ -487,3 +487,18 @@ assert.equal(vm.runInContext("importRecord('students',{name:'Ana',email:'error'}
 assert.ok(vm.runInContext("importRecord('classes',{name:'Adulto',day:'01/01/2000',time:'18:00',capacity:'4'},{}).error",context));
 assert.equal(vm.runInContext("importRecord('plans',{name:'Plan A',amount:'30.000'},{}).item.amount",context),30000);
 console.log('OK: universal tables, header selection, amounts, locale dates, outgoing movements and invalid rows.');
+
+// Secondary actions are grouped in Más instead of occupying the dashboard.
+// Existing community and assistant event handlers remain the single entry points.
+vm.runInContext(`me={email:'test@example.invalid',memberships:[{role:'owner',academies:{id:'c',name:'Demo'}}]};academy='c';dash={academy:{id:'c',name:'Demo',paid_until:'2099-01-01'},crm_students:[{id:'s',name:'Ana',email:'a@example.invalid'}],crm_plans:[],crm_classes:[],crm_bookings:[],crm_subscriptions:[],crm_payments:[],dues:[],assignments:[]};uiDetail=null;morePage=null;tab='Inicio';render()`,context);
+assert.doesNotMatch(app.innerHTML,/data-community=|data-ask|ask-entry/);
+assert.match(app.innerHTML,/Cobrado este mes/);
+vm.runInContext('tab="Más";render()',context);
+for(const entry of ['data-ask','data-community="import"','data-community="inbox"','data-community="sheet"','data-community="reports"','data-page="portal"','data-page="membership"'])assert.ok(app.innerHTML.includes(entry),entry);
+assert.equal((app.innerHTML.match(/data-action="tab"/g)||[]).length,5);
+assert.doesNotMatch(app.innerHTML,/data-community="launch"/);
+vm.runInContext('dash.crm_students=[];render()',context);assert.match(app.innerHTML,/data-community="launch"/);
+vm.runInContext('dash.academy.paid_until="2000-01-01";render()',context);assert.doesNotMatch(app.innerHTML,/data-community="(?:import|launch)"/);
+vm.runInContext('me.memberships[0].role="instructor";dash.academy.paid_until="2099-01-01";render()',context);
+assert.match(app.innerHTML,/data-ask/);assert.doesNotMatch(app.innerHTML,/data-community="(?:import|launch|inbox|sheet|reports)"/);
+console.log("OK: clean dashboard, grouped tools, paid access and manager permissions.");
