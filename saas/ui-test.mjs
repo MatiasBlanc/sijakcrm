@@ -138,7 +138,7 @@ vm.runInContext('dash.crm_subscriptions=[{id:"sub",kind:"student",student_id:"s2
 vm.runInContext('uiDetail={key:"new-finance"};render()',context);assert.match(app.innerHTML,/data-ui="new-due"/);assert.match(app.innerHTML,/data-ui="new-plan"/);vm.runInContext('uiDetail=null',context);
 console.log("OK: próximas clases sin duplicados, alumnos en lista alfabética, cobros unificados y botón + accesible.");
 vm.runInContext('authMode="login";authView="login";authUI()',context);
-assert.match(app.innerHTML,/<h1>Inicia sesión<\/h1>/);assert.doesNotMatch(app.innerHTML,/Entra con tu correo y contraseña/);assert.match(app.innerHTML,/autocomplete="current-password"/);assert.match(app.innerHTML,/¿Olvidaste tu contraseña\?/);assert.doesNotMatch(app.innerHTML,/CRM|Ver el prototipo original/);const resetLinkCss=vm.runInContext('authStyle.textContent',context);assert.match(resetLinkCss,/auth-reset-link[^}]*background:transparent!important/);assert.match(resetLinkCss,/auth-reset-link[^}]*text-decoration:underline/);
+assert.match(app.innerHTML,/<h1>Inicia sesión<\/h1>/);assert.doesNotMatch(app.innerHTML,/Entra con tu correo y contraseña/);assert.match(app.innerHTML,/autocomplete="current-password"/);assert.match(app.innerHTML,/¿Olvidaste tu contraseña\?/);assert.doesNotMatch(app.innerHTML,/CRM|Ver el prototipo original/);const resetLinkCss=vm.runInContext('authStyle.textContent',context);assert.match(resetLinkCss,/auth-reset-link[^}]*background:#fff!important/);assert.match(resetLinkCss,/auth-reset-link[^}]*text-decoration:none/);
 vm.runInContext('authMode="register";authView="register";registerName="Ana Demo";registerEmail="ana@example.cl";authUI()',context);
 assert.match(app.innerHTML,/<h1>Crea tu cuenta<\/h1>/);assert.equal((app.innerHTML.match(/<input\b/g)||[]).length,3);assert.match(app.innerHTML,/autocomplete="name"/);assert.match(app.innerHTML,/autocomplete="new-password"/);assert.doesNotMatch(app.innerHTML,/confirm_password|occupation|Teléfono/);
 vm.runInContext('confirmationUI("ana@example.cl")',context);
@@ -496,7 +496,7 @@ vm.runInContext('tab="Más";render()',context);
 for(const entry of ['data-ui="activity-report"','data-community="inbox"','data-page="portal"','data-page="membership"'])assert.ok(app.innerHTML.includes(entry),entry);
 assert.doesNotMatch(app.innerHTML,/data-community="(?:import|launch|sheet|reports)"/);
 assert.equal((app.innerHTML.match(/data-action="tab"/g)||[]).length,5);
-vm.runInContext('tab="Alumnos";studentSearch="";render()',context);assert.match(app.innerHTML,/student-view-toggle/);assert.match(app.innerHTML,/Vista actual: Lista/);vm.runInContext("toggleStudentView()",context);assert.match(app.innerHTML,/<table class="student-table"/);assert.match(app.innerHTML,/data-ui="student-detail" data-id="s"/);assert.match(app.innerHTML,/Exportar Excel/);assert.equal(vm.runInContext("studentViewGesture(8,-40)&&studentViewGesture(0,40)&&!studentViewGesture(60,20)",context),true);vm.runInContext("toggleStudentView()",context);assert.match(app.innerHTML,/data-student-card/);
+vm.runInContext('tab="Alumnos";studentSearch="";render()',context);assert.match(app.innerHTML,/student-view-toggle/);assert.match(app.innerHTML,/Vista actual: Lista/);assert.doesNotMatch(app.innerHTML,/<small>Vista<\/small>/);assert.match(app.innerHTML,/<strong>Lista<\/strong>/);vm.runInContext("toggleStudentView()",context);assert.match(app.innerHTML,/<table class="student-table"/);assert.match(app.innerHTML,/data-ui="student-detail" data-id="s"/);assert.match(app.innerHTML,/Exportar Excel/);assert.equal(vm.runInContext("studentViewGesture(8,-40)&&studentViewGesture(0,40)&&!studentViewGesture(60,20)",context),true);vm.runInContext("toggleStudentView()",context);assert.match(app.innerHTML,/data-student-card/);
 assert.match(app.innerHTML,/data-ui="import-students"/);
 vm.runInContext('tab="Agenda";render()',context);assert.match(app.innerHTML,/data-ui="import-classes"/);
 assert.doesNotMatch(app.innerHTML,/Importar clases o asistencia/);
@@ -523,3 +523,8 @@ vm.runInContext('tab="Más";uiOpen("activity-report")',context);assert.match(app
 vm.runInContext('uiOpen("chat-inbox")',context);assert.match(app.innerHTML,/staff-chat/);assert.doesNotMatch(app.innerHTML,/<dialog/);
 vm.runInContext('uiDetail=null;morePage="account";render()',context);assert.match(app.innerHTML,/account-view/);assert.match(app.innerHTML,/Editar datos personales/);
 console.log("OK: native operations pages, table/list controls, independent chat and readable account.");
+
+assert.doesNotMatch(source,/text-decoration:\s*underline/);
+assert.match(source,/\.ui-text-link\{[^}]*border:1px solid/);
+assert.match(source,/a\[href\]:not\(\[class\]\)/);
+console.log("OK: secondary actions use outlined buttons, no underlined text controls.");
