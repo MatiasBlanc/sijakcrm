@@ -421,7 +421,7 @@ function transferReview(raw,d){
  for(const row of rows)if(seen.get(row.key)>1||claims.get(row.id)>1){row.error='Referencia o cuota repetida';row.id=null}
  return rows
 }
-function reviewTransfers(){
+function legacyReviewTransfers(){
  const d=dash,aid=academy,el=communityDialog('Revisar transferencias'),p=el.querySelector('.community-content');
  p.innerHTML='<p>Copia desde Excel tres columnas sin encabezados. Usa el nombre del alumno, el monto y la referencia del banco.</p><textarea rows="5" maxlength="40000" aria-label="Movimientos" placeholder="Ana Pérez;30000;TR123"></textarea><button class="submit">Buscar coincidencias</button><p>Comparación local. Verifica el abono en tu banco y revisa el historial antes de confirmar. Se bloquean referencias repetidas de esta importación y de otras ya confirmadas aquí.</p><div data-rows></div>';
  const box=p.querySelector('textarea'),out=p.querySelector('[data-rows]'),go=p.querySelector('button');
@@ -518,6 +518,180 @@ function actionDraft(kind,q){
  if(aid!==academy)return;el.close();agendaDay=uiDay(starts_at);tab='Agenda';uiDetail=null;await refresh();msg('Guardado en Agenda.',true)
  }catch(x){btn.disabled=false;f.querySelector('[role=alert]').textContent=x.message}}
 }
+const importModes={
+ students:{title:'Alumnos',fields:{name:['nombre','nombre completo','nombre y apellido','nombres','alumno','name','estudiante'],last:['apellido','apellidos','last name'],email:['correo','correo electronico','email','mail','e mail'],phone:['telefono','celular','whatsapp','movil'],birth_date:['fecha de nacimiento','fecha nacimiento','nacimiento','birth date','birthdate']},required:['name','email']},
+ transfers:{title:'Transferencias',fields:{payer:['nombre','nombre del ordenante','ordenante','titular','remitente','depositante','pagador','nombre origen','nombre emisor','transferente','alumno','descripcion','detalle'],amount:['monto','importe','abono','abonos','credito','creditos','monto abono','monto recibido'],ref:['referencia','referencia bancaria','numero operacion','n operacion','nro operacion','codigo operacion','id transaccion','folio','numero documento'],direction:['tipo','tipo movimiento','movimiento','naturaleza','cargo abono']},required:['payer','amount','ref']},
+ classes:{title:'Clases',fields:{name:['nombre','clase','actividad','curso'],day:['fecha','dia','fecha clase','inicio'],time:['hora','horario','hora inicio'],capacity:['cupos','capacidad','maximo alumnos']},required:['name','day','time','capacity']},
+ plans:{title:'Planes de alumnos',fields:{name:['nombre','plan','mensualidad','concepto'],amount:['precio','monto','valor','importe','mensualidad']},required:['name','amount']},
+ attendance:{title:'Asistencia',fields:{name:['nombre','alumno','nombre y apellido','nombre completo'],email:['correo','email'],class_name:['clase','actividad','curso'],day:['fecha','dia'],time:['hora','horario'],state:['asistencia','estado','presente']},required:['name','class_name','day','time','state']},
+ grades:{title:'Cinturones y grados',fields:{name:['nombre','alumno','nombre completo','nombre y apellido'],email:['correo','email'],discipline:['disciplina','arte marcial'],rank:['cinturon','grado','rango','graduacion']},required:['name','discipline','rank']},
+ expenses:{title:'Gastos de hoy',fields:{name:['concepto','descripcion','detalle','gasto'],amount:['monto','importe','valor','total'],ref:['referencia','folio','numero documento','id','referencia bancaria']},required:['name','amount','ref']}
+};
+const importLabels={name:'Nombre',last:'Apellido',email:'Correo',phone:'Teléfono',birth_date:'Nacimiento',payer:'Pagador',amount:'Monto CLP',ref:'Referencia única',direction:'Tipo de movimiento',day:'Fecha',time:'Hora',capacity:'Cupos',class_name:'Clase',state:'Asistencia',discipline:'Disciplina',rank:'Cinturón o grado'};
+function parseImportTable(raw){
+ const input=String(raw||'').replace(/^\uFEFF/,'').trim();if(!input||input.length>150000)throw Error('Carga una tabla de hasta 200 registros.');
+ const candidates=['\t',';',','];let best=null;
+ for(const sep of candidates){
+  let rows=[],row=[],field='',quoted=false,closed=false,valid=true;
+  const add=()=>{row.push(field.trim());field='';closed=false};
+  const push=()=>{add();if(row.some(Boolean))rows.push(row);row=[]};
+  for(let i=0;i<input.length;i++){const c=input[i];if(quoted){if(c==='"'){if(input[i+1]==='"'){field+='"';i++}else{quoted=false;closed=true}}else field+=c;continue}if(c===sep){add();continue}if(c==='\r'||c==='\n'){if(c==='\r'&&input[i+1]==='\n')i++;push();continue}if(c==='"'&&!field.trim()&&!closed){quoted=true;continue}if(closed&&!/\s/.test(c)){valid=false;break}if(!closed)field+=c}
+  if(quoted||!valid)continue;push();if(rows.length>221||rows.some(r=>r.length>26))continue;
+  const counts=rows.slice(0,30).map(r=>r.length).filter(n=>n>1),freq=counts.reduce((m,n)=>(m[n]=(m[n]||0)+1,m),{});const score=Math.max(0,...Object.values(freq))*100+Math.max(0,...counts);
+  if(score>0&&(!best||score>best.score))best={rows,score}
+ }
+ if(!best)throw Error('No pude leer las columnas. Usa XLSX, CSV o pega una tabla de Excel sin fórmulas.');
+ return best.rows
+}
+function importMap(mode,headers){
+ const fields=importModes[mode].fields,used=new Set(),map={};
+ for(const [key,aliases] of Object.entries(fields)){const idx=headers.findIndex((h,i)=>!used.has(i)&&aliases.includes(importHeader(h)));if(idx>=0){map[key]=idx;used.add(idx)}}
+ return map
+}
+function importHeaderRow(mode,rows){
+ let index=0,score=-1;
+ rows.slice(0,20).forEach((r,i)=>{const m=importMap(mode,r),s=importModes[mode].required.filter(k=>m[k]!=null).length*4+Object.keys(m).length;if(s>score){score=s;index=i}});
+ return index
+}
+function clpImport(v){
+ v=String(v||'').trim().replace(/^\$\s*/,'');
+ if(!/^(?:[0-9]{1,9}|[0-9]{1,3}(?:\.[0-9]{3}){1,2})(?:,00)?$/.test(v))return null;
+ const n=Number(v.replace(/,00$/,'').replaceAll('.',''));return Number.isSafeInteger(n)&&n>0?n:null
+}
+function importDate(v){
+ let s=String(v||'').trim(),m=s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+ if(m)s=m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');
+ if(/^\d{4,5}$/.test(s)){const n=Number(s);if(n>60&&n<80000)s=new Date((n-25569)*86400000).toISOString().slice(0,10)}
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(s)||s.startsWith('0000')||!Number.isFinite(Date.parse(s))||new Date(s).toISOString().slice(0,10)!==s)return '';
+ return s
+}
+function importClock(v){
+ const s=String(v||'').trim(),m=s.match(/^([0-9]{1,2}):([0-9]{2})(?::00)?$/);
+ if(m&&Number(m[1])<24&&Number(m[2])<60)return m[1].padStart(2,'0')+':'+m[2];
+ if(/^(?:0(?:\.\d+)?|\.\d+)$/.test(s)){const minutes=Math.round(Number(s)*1440);if(minutes<1440)return String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0')}
+ return ''
+}
+function importInstant(day,time){
+ const date=importDate(day),clock=importClock(time);if(!date||!clock)return '';
+ const local=date+'T'+clock;let t=Date.parse(local+'Z');
+ for(let i=0;i<3;i++)t+=Date.parse(local+'Z')-Date.parse(eventLocalValue(t)+'Z');
+ return eventLocalValue(t)===local?new Date(t).toISOString():''
+}
+const importHash=async(s)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,'0')).join('');
+const importUuid=h=>h.slice(0,8)+'-'+h.slice(8,12)+'-4'+h.slice(13,16)+'-8'+h.slice(17,20)+'-'+h.slice(20,32);
+function importRecord(mode,v,d){
+ const err=(error)=>({error}),name=[v.name,v.last].filter(Boolean).join(' ').trim(),amount=clpImport(v.amount);
+ if(mode==='students'){
+  const email=(v.email||'').toLowerCase().trim(),phone=v.phone||'',birth_date=v.birth_date?importDate(v.birth_date):null;
+  if(name.length<2||name.length>120||email.length>254||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)||phone.length>30||v.birth_date&&(!birth_date||birth_date>uiDay(Date.now())))return err('Revisa nombre, correo, teléfono o nacimiento');
+  return {item:{name,email,phone,birth_date},label:name+' · '+email}
+ }
+ if(mode==='transfers'){
+  const direction=importHeader(v.direction),payer=(v.payer||'').trim(),ref=(v.ref||'').trim();
+  if(direction&&!['abono','credito','entrada','recepcion','recibida','recibido','deposito','transferencia recibida','transferencia abono'].includes(direction))return err('Movimiento no identificado como abono');
+  if(!payer||!ref||ref.length>160||!amount)return err('Revisa pagador, monto positivo y referencia única');
+  return {payer,ref,amount,label:payer+' · '+clp(amount)+' · '+ref}
+ }
+ if(mode==='plans'||mode==='expenses'){
+  if(name.length<2||name.length>(mode==='plans'?100:140)||!amount||amount>(mode==='plans'?10000000:999999999)||mode==='expenses'&&(!v.ref||v.ref.length>160))return err('Revisa concepto, monto y referencia');
+  return {item:{name,amount},ref:v.ref,label:name+' · '+clp(amount)}
+ }
+ if(mode==='grades'){
+  const people=d.crm_students.filter(s=>importHeader(s.name)===importHeader(name)&&(!v.email||String(s.email||'').toLowerCase()===v.email.toLowerCase()));
+  const discipline=academyDisciplines(d.academy).find(x=>importHeader(x)===importHeader(v.discipline));
+  const matches=discipline?beltOptions(d.academy,discipline).filter(x=>importHeader(x)===importHeader(v.rank)):[];
+  if(people.length!==1||matches.length!==1)return err('Alumno, disciplina o cinturón ambiguo o fuera de catálogo');
+  if(people[0].belt_grades?.[discipline]&&people[0].belt_grades[discipline]!==matches[0])return err('El alumno ya tiene otro grado; revisa su ficha');
+  return {item:{student_id:people[0].id,discipline,rank:matches[0]},label:name+' · '+discipline+' · '+matches[0]}
+ }
+ const starts_at=importInstant(v.day,v.time);
+ if(!starts_at)return err('Fecha u hora inválida');
+ if(mode==='classes'){
+  const capacity=Number(v.capacity);if(name.length<2||name.length>100||!Number.isInteger(capacity)||capacity<1||capacity>500||Date.parse(starts_at)<=Date.now()||Date.parse(starts_at)>Date.now()+365*86400000)return err('Revisa clase futura y cupos');
+  return {item:{name,starts_at,capacity},label:name+' · '+eventLocalValue(starts_at)+' · '+capacity+' cupos'}
+ }
+ const people=d.crm_students.filter(s=>importHeader(s.name)===importHeader(name)&&(!v.email||String(s.email||'').toLowerCase()===v.email.toLowerCase()));
+ const classes=d.crm_classes.filter(c=>importHeader(c.name)===importHeader(v.class_name)&&Date.parse(c.starts_at)===Date.parse(starts_at));
+ const state=importHeader(v.state),status=['presente','present','si','1','asistio','x'].includes(state)?'present':['ausente','absent','no','0','falto'].includes(state)?'absent':'';
+ if(people.length!==1||classes.length!==1||!status||Date.parse(starts_at)>Date.now())return err('Alumno, sesión pasada o asistencia ambiguos');
+ const booking=d.crm_bookings.find(b=>b.class_id===classes[0].id&&b.student_id===people[0].id);
+ if(!booking||!['unmarked',status].includes(booking.attendance_status))return err('Sin inscripción o asistencia ya registrada con otro estado');
+ return {item:{class_id:classes[0].id,student_id:people[0].id,status},label:name+' · '+v.class_name+' · '+(status==='present'?'Presente':'Ausente')}
+}
+function universalImport(initial='students'){
+ if(!me||!isManager())return;
+ const d=dash,aid=academy,el=communityDialog('Importación inteligente'),p=el.querySelector('.community-content'),status=el.querySelector('[role=status]');
+ let mode=initial,rows=[],header=0,map={},batch=null,review=[],generation=0,busyImport=false;
+ const alive=()=>el.open&&me&&academy===aid&&dash===d&&isManager();
+ const fields=()=>importModes[mode];
+ const setStatus=s=>{status.textContent=s};
+ p.innerHTML='<label>Qué quieres importar<select data-mode>'+Object.entries(importModes).map(([k,v])=>'<option value="'+k+'" '+(k===mode?'selected':'')+'>'+v.title+'</option>').join('')+'</select></label><label>Archivo XLSX, CSV o TSV<input type="file" accept=".xlsx,.csv,.tsv,.txt" data-file></label><label>O pega una tabla<textarea rows="5" data-raw maxlength="150000" placeholder="Pega desde Excel o Google Sheets"></textarea></label><button class="submit" data-read>Analizar tabla</button><button class="community-link" data-history>Historial de importaciones</button><div data-stage></div>';
+ const stage=p.querySelector('[data-stage]'),raw=p.querySelector('[data-raw]'),file=p.querySelector('[data-file]');
+ const invalidate=()=>{generation++;stage.replaceChildren();batch=null;rows=[];setStatus('')};
+ p.querySelector('[data-mode]').onchange=e=>{mode=e.target.value;invalidate()};
+ raw.oninput=invalidate;
+ file.onchange=async()=>{invalidate();const stamp=generation,f=file.files[0];if(!f)return;try{if(f.size>(/\.xlsx$/i.test(f.name)?1500000:150000))throw Error('Archivo demasiado grande. Divide la lista.');const value=/\.xlsx$/i.test(f.name)?await readStudentWorkbook(f):await f.text();if(alive()&&stamp===generation){raw.value=value;analyze()}}catch(x){setStatus(x.message||'No pude leer el archivo. Usa XLSX o CSV sin fórmulas.')}};
+ function analyze(){if(!alive()||busyImport)return;try{rows=parseImportTable(raw.value);header=importHeaderRow(mode,rows);mapping();setStatus('')}catch(x){setStatus(x.message)}}
+ p.querySelector('[data-read]').onclick=analyze;
+ p.querySelector('[data-history]').onclick=async()=>{if(busyImport)return;invalidate();try{const stamp=generation,v=await api('universal-import',{academy_id:aid,action:'history'});if(!alive()||stamp!==generation)return;stage.innerHTML='<h2>Últimos lotes</h2>'+ (v.length?v.map(x=>'<p>'+esc(importModes[x.kind]?.title||x.kind)+' · '+esc(date(x.created_at))+' · '+esc(String(x.result.registered??x.result.created??0))+' registrados · '+esc(String(x.result.skipped??0))+' omitidos</p>').join(''):'<p>Sin importaciones.</p>')}catch(x){setStatus(x.message)}};
+ function mapping(suggestion=null){
+  const headers=rows[header],first=rows[header+1]||[];map=suggestion||importMap(mode,headers);
+  stage.innerHTML='<h2>Relacionar columnas</h2><label>Fila de encabezados<select data-header>'+rows.slice(0,20).map((r,i)=>'<option value="'+i+'" '+(i===header?'selected':'')+'>Fila '+(i+1)+' · '+esc(r.join(' / ').slice(0,85))+'</option>').join('')+'</select></label><div data-mapping>'+Object.keys(fields().fields).map(k=>'<label>'+esc(importLabels[k]||k)+(fields().required.includes(k)?' *':'')+'<select data-key="'+k+'"><option value="">No usar</option>'+headers.map((h,i)=>'<option value="'+i+'" '+(map[k]===i?'selected':'')+'>'+esc((h||'Columna '+(i+1)).slice(0,80))+(first[i]?' · '+esc(first[i].slice(0,36)):'')+'</option>').join('')+'</select></label>').join('')+'</div><button class="secondary" data-ai>Sugerir columnas con IA</button><small>Solo se envían los encabezados, nunca las filas. Revisa que los encabezados no contengan datos privados.</small><button class="submit" data-preview>Validar registros</button><div data-review></div>';
+  stage.querySelector('[data-header]').onchange=e=>{generation++;header=Number(e.target.value);mapping()};
+  stage.querySelector('[data-mapping]').onchange=()=>{generation++;stage.querySelector('[data-review]').replaceChildren();batch=null};
+  stage.querySelector('[data-ai]').onclick=async e=>{const btn=e.target,stamp=++generation;btn.disabled=true;try{const v=await api('import-map',{academy_id:aid,mode,headers:headers.map(h=>String(h||'').slice(0,64))});if(!alive()||stamp!==generation)return;mapping({...importMap(mode,headers),...v.map});setStatus(v.engine==='ai'?'Sugerencias IA listas. Confirma las columnas.':'IA no disponible. Puedes elegir las columnas manualmente.')}catch(x){setStatus(x.message)}finally{btn.disabled=false}};
+  stage.querySelector('[data-preview]').onclick=()=>preview();
+ }
+ async function preview(){
+  const stamp=++generation,out=stage.querySelector('[data-review]');out.textContent='Validando…';
+  try{
+   map=Object.fromEntries([...stage.querySelectorAll('[data-key]')].filter(x=>x.value!=='').map(x=>[x.dataset.key,Number(x.value)]));
+   if(fields().required.some(k=>map[k]==null)||new Set(Object.values(map)).size!==Object.keys(map).length)throw Error('Completa las columnas obligatorias sin repetirlas.');
+   const data=rows.slice(header+1);if(!data.length||data.length>200)throw Error('Importa entre 1 y 200 registros.');
+   const records=data.map((r,i)=>{const values=Object.fromEntries(Object.entries(map).map(([k,j])=>[k,String(r[j]||'').trim()]));return {...importRecord(mode,values,d),values,index:header+i+2}});
+   if(['students','classes','plans','grades','attendance'].includes(mode)){
+    const identity=x=>mode==='students'?importHeader(x.name)+'|'+String(x.email||'').toLowerCase():mode==='classes'?importHeader(x.name)+'|'+x.starts_at:mode==='plans'?importHeader(x.name):mode==='grades'?x.student_id+'|'+x.discipline:x.class_id+'|'+x.student_id;
+    const existing=mode==='students'?d.crm_students.map(identity):mode==='classes'?d.crm_classes.map(x=>identity({...x,starts_at:new Date(x.starts_at).toISOString()})):mode==='plans'?d.crm_plans.map(identity):[];
+    const seen=new Set(existing);
+    for(const row of records.filter(x=>!x.error)){const k=identity(row.item);if(seen.has(k))row.error='Ya existe o está repetido en la tabla';else seen.add(k)}
+   }
+   if(mode==='transfers'){
+    const pending=(d.dues||[]).filter(x=>x.status==='pending'),names=new Map(d.crm_students.map(x=>[x.id,x.name]));
+    for(const row of records.filter(x=>!x.error)){row.payer_key=await importHash(aid+'|payer|'+importHeader(row.payer));row.key=await importHash(aid+'|'+row.ref.toLowerCase())}
+    const keys=[...new Set(records.map(x=>x.payer_key).filter(Boolean))],known=keys.length?await api('universal-import',{academy_id:aid,action:'payers',keys}):[];
+    const refs=new Set();
+    for(const row of records.filter(x=>!x.error)){
+     if(refs.has(row.key)){row.error='Referencia repetida en el lote';continue}refs.add(row.key);
+     row.choices=pending.filter(x=>Number(x.amount)===row.amount).map(x=>({id:x.id,student:x.student_id,label:(names.get(x.student_id)||'Alumno')+' · '+x.due_on+' · '+clp(x.amount)}));
+     const matches=row.choices.filter(x=>importHeader(names.get(x.student))===importHeader(row.payer)||known.some(k=>k.payer_key===row.payer_key&&k.student_id===x.student));
+     row.suggest=matches.length===1?matches[0].id:'';
+     if(!row.choices.length)row.error='No existe cuota pendiente por este monto';
+    }
+   }else if(mode==='expenses'){for(const row of records.filter(x=>!x.error))row.item.id=importUuid(await importHash(aid+'|expense|'+row.ref.trim().toLowerCase()))}
+   if(!alive()||stamp!==generation)return;
+   review=records;batch=crypto.randomUUID();renderReview(out)
+  }catch(x){if(alive()&&stamp===generation)out.textContent=x.message}
+ }
+ function renderReview(out){
+  const valid=review.filter(x=>!x.error);
+  out.innerHTML='<h2>Revisión</h2><p>'+valid.length+' válidos o por asignar · '+(review.length-valid.length)+' con observaciones</p><p>Desmarca los registros que no quieres guardar. Los errores no se importan. Puedes cambiar el mapeo o editar la tabla y analizar de nuevo.</p>'+(mode==='transfers'?'<p>Confirma solo abonos que hayas comprobado en tu banco. Puedes recordar el pagador para próximas cartolas.</p>':'')+(mode==='expenses'?'<p>Se anotan como gastos de hoy. La referencia evita duplicarlos.</p>':'')+'<form>'+review.map((row,i)=>'<div class="import-review-row"><label class="portal-check"><input type="checkbox" data-include value="'+i+'" '+(row.error?'disabled':mode==='transfers'&&!row.suggest?'':'checked')+'><span>Fila '+row.index+' · '+esc(row.label||Object.values(row.values).join(' · ').slice(0,160))+'</span></label>'+(row.error?'<small role="alert">'+esc(row.error)+'</small>':mode==='transfers'?'<label>Cuota<select data-due="'+i+'"><option value="">Elegir alumno y cuota</option>'+row.choices.slice(0,200).map(x=>'<option value="'+x.id+'" '+(x.id===row.suggest?'selected':'')+'>'+esc(x.label)+'</option>').join('')+'</select></label><label class="portal-check"><input type="checkbox" data-remember="'+i+'"> Recordar pagador</label>':'')+'</div>').join('')+'<button class="submit" '+(!valid.length?'disabled':'')+'>Confirmar importación</button><p role="alert"></p></form>';
+  const form=out.querySelector('form'),btn=form.querySelector('button');
+  form.onsubmit=async e=>{e.preventDefault();e.stopPropagation();if(!alive()||busyImport||!batch)return;
+   const items=[];try{for(const b of form.querySelectorAll('[data-include]:checked')){
+    const i=Number(b.value),row=review[i];if(row.error)continue;
+    if(mode==='transfers'){const x=row.choices.find(x=>x.id===form.querySelector('[data-due="'+i+'"]').value);if(!x)throw Error('Elige una cuota para cada transferencia seleccionada.');items.push({id:x.id,student:x.student,amount:row.amount,key:row.key,payer_key:row.payer_key,remember:form.querySelector('[data-remember="'+i+'"]').checked})}else items.push(row.item)
+   }
+   if(!items.length)throw Error('Selecciona al menos un registro.');
+   if(mode==='transfers'&&new Set(items.map(x=>x.id)).size!==items.length)throw Error('Dos transferencias apuntan a la misma cuota. Revisa la selección.');
+   if(!confirm('¿Confirmas '+items.length+' registros de '+fields().title+'?'+(mode==='transfers'?' Total '+clp(items.reduce((n,x)=>n+x.amount,0))+'. Declaro haber recibido los abonos.':'')))return;
+   busyImport=true;p.querySelectorAll('button,input,select,textarea').forEach(x=>x.disabled=true);
+   const value=await api('universal-import',{academy_id:aid,action:'commit',kind:mode,batch,items});el.close();await refresh();msg(String(value.registered??value.created??0)+' registrados · '+String(value.skipped??0)+' omitidos',true)
+   }catch(x){form.querySelector('[role=alert]').textContent=x.message;if(busyImport){busyImport=false;p.querySelectorAll('button,input,select,textarea').forEach(x=>x.disabled=false);for(const b of form.querySelectorAll('[data-include]'))if(review[Number(b.value)].error)b.disabled=true}btn.disabled=false}
+  }
+ }
+}
+
+
 function communityDialog(title){
  const el=document.createElement('dialog');el.className='community-dialog';el.setAttribute('aria-label',title);
  el.innerHTML='<div class="community-top"><strong>'+esc(title)+'</strong><button type="button" aria-label="Cerrar">×</button></div><div class="community-content"></div><div role="status"></div>';
@@ -535,7 +709,7 @@ async function sijakChat(staff=false,slug='',direct=null){
   const stamp=++version;clearTimeout(timeout);error.textContent='';panel.innerHTML='<p>Cargando conversaciones…</p>';
   try{
    const rows=await rpc('list',{stage:filter,offset});if(stamp!==version||!alive())return;
-   panel.innerHTML='<div class="community-actions">'+(staff?'<select aria-label="Etapa"><option value="">Todas las etapas</option>'+stepOptions(filter)+'</select>':'<a href="/descubrir">Buscar academias</a>')+'<button class="community-link" data-refresh>Actualizar</button></div><div class="chat-list">'+(rows.slice(0,30).map((t,i)=>'<button data-index="'+i+'"><strong>'+esc(t.label)+'</strong><small>'+esc([leadSteps[t.stage],date(t.updated_at),t.unread?t.unread+' sin leer':''].filter(Boolean).join(' · '))+'</small><span>'+esc(t.preview)+'</span></button>').join('')||'<p>Aquí aparecerán tus conversaciones.</p>')+'</div><div class="community-actions">'+(offset?'<button data-prev>Anterior</button>':'')+(rows.length>30?'<button data-next>Siguiente</button>':'')+'</div>';
+   panel.innerHTML='<div class="community-actions">'+(staff?'<button type="button" class="community-link" data-community="import">Importar archivo</button><select aria-label="Etapa"><option value="">Todas las etapas</option>'+stepOptions(filter)+'</select>':'<a href="/descubrir">Buscar academias</a>')+'<button class="community-link" data-refresh>Actualizar</button></div><div class="chat-list">'+(rows.slice(0,30).map((t,i)=>'<button data-index="'+i+'"><strong>'+esc(t.label)+'</strong><small>'+esc([leadSteps[t.stage],date(t.updated_at),t.unread?t.unread+' sin leer':''].filter(Boolean).join(' · '))+'</small><span>'+esc(t.preview)+'</span></button>').join('')||'<p>Aquí aparecerán tus conversaciones.</p>')+'</div><div class="community-actions">'+(offset?'<button data-prev>Anterior</button>':'')+(rows.length>30?'<button data-next>Siguiente</button>':'')+'</div>';
    panel.querySelector('[data-refresh]').onclick=inbox;
    if(staff)panel.querySelector('select').onchange=e=>{filter=e.target.value;offset=0;inbox()};
    for(const b of panel.querySelectorAll('[data-index]'))b.onclick=()=>conversation(rows[b.dataset.index]);
@@ -581,7 +755,8 @@ async function sijakChat(staff=false,slug='',direct=null){
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-community]');if(!b)return;
  if(b.dataset.community==='launch'&&me&&isManager())launchAcademy();
- if(b.dataset.community==='transfer'&&me&&isManager())reviewTransfers();
+ if(b.dataset.community==='transfer'&&me&&isManager())universalImport('transfers');
+ if(b.dataset.community==='import'&&me&&isManager())universalImport(b.dataset.mode||'students');
  if(b.dataset.community==='inbox'&&me&&isManager())sijakChat(true);
  if(b.dataset.community==='mine'&&studentSigned)sijakChat();
  if(b.dataset.community==='sheet'&&me&&isManager())studentSheet();
@@ -1145,6 +1320,7 @@ function render(){
  app.innerHTML=primaryNav()+(tab==='Más'&&morePage?moreHeading():'<div class="page-heading'+(tab==='Agenda'?' agenda-page-heading':'')+'"><h1>'+title+'</h1>'+add+'</div>');
  if(tab==='Más'&&morePage==='invites'&&refMode&&refData){app.innerHTML+=referralUI(refMode,students,paid);return}
  if(tab==='Inicio'){
+  if(manager&&paid)app.innerHTML+='<button class="ui-text-link" data-community="import">Importación inteligente</button>';
   if(manager&&paid&&!d.crm_classes.length&&!d.crm_plans.length&&!students.length)app.innerHTML+='<button class="submit" data-community="launch">Configurar mi primera clase y página</button>';
   app.innerHTML+=askEntry()+(manager?'<div class="community-actions"><button data-community="inbox">SIJAK Chat</button><button data-community="reports">Actividad y caja</button></div>':'')+(trial?uiRow('Prueba gratuita',date(a.trial_until),'','membership'):!paid?uiRow('Membresía pendiente','','','membership'):'')+metricLine([['Alumnos',students.length],['Cobrado este mes',clp(gross+monthlyPaid)]]);
   const pending=((hasBalance.length+overdueDues.length)?uiRow('Cuotas vencidas','',String(hasBalance.length+overdueDues.length),'charges'):'')+(todayClasses.length?uiRow('Clases de hoy','',String(todayClasses.length),'today'):'');
@@ -1162,6 +1338,7 @@ function render(){
   app.innerHTML+=students.length?'<label class="ui-search">'+navIcon('M21 21l-5-5 M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0')+'<input id="ui-student-search" aria-label="Buscar alumnos" placeholder="Buscar alumno" value="'+esc(studentSearch)+'"></label><div id="ui-student-list">'+(filtered.length?'<div class="student-list">'+visibleStudents.map(s=>studentCard(a,s,today,classes,d.crm_bookings,dues,manager&&paid&&Array.isArray(d.dues))).join('')+'</div>'+pagination:uiEmpty('Sin coincidencias'))+'</div>':uiEmpty('Sin alumnos');
  }
  if(tab==='Agenda'){
+  if(manager&&paid)app.innerHTML+='<button class="ui-text-link" data-community="import" data-mode="classes">Importar clases o asistencia</button>';
   if(!agendaDay)agendaDay=today;const dayIndex=(new Date(agendaDay+'T12:00:00Z').getUTCDay()+6)%7,weekStart=shiftDay(agendaDay,-dayIndex),weekEnd=shiftDay(weekStart,6),list=[...classes,...events.map(x=>({...x,isEvent:true}))].filter(c=>{const x=uiDay(c.starts_at);return agendaMode==='Mes'?x.startsWith(agendaDay.slice(0,7)):agendaMode==='Semana'?x>=weekStart&&x<=weekEnd:x===agendaDay}).sort((x,y)=>Date.parse(x.starts_at)-Date.parse(y.starts_at));
   const dayLabel=day=>{const short=fmtDay(day,{weekday:'short'}).replace(/\.$/,'');return short.charAt(0).toUpperCase()+short.slice(1)+' '+Number(day.slice(-2))+(agendaMode==='Mes'?' '+fmtDay(day,{month:'short'}):'')};
   const grouped=(items,title,key)=>{
@@ -1176,7 +1353,7 @@ function render(){
   app.innerHTML+='<div class="agenda-toolbar"><label class="agenda-period-picker"><span>'+esc(period)+'</span>'+navIcon('M6 9l6 6 6-6')+'<input type="date" id="ui-agenda-date" value="'+esc(agendaDay)+'" aria-label="Elegir fecha"></label><button type="button" class="agenda-today" data-ui="today">Hoy</button><label class="agenda-mode"><select id="agenda-view-mode" aria-label="Vista de agenda">'+['Semana','Mes',...(agendaMode==='Día'?['Día']:[])].map(x=>'<option value="'+x+'"'+(agendaMode===x?' selected':'')+'>'+x+'</option>').join('')+'</select>'+navIcon('M6 9l6 6 6-6')+'</label></div><div class="agenda-week-nav">'+previousArrow+(agendaMode==='Semana'?'<div class="ui-week">'+Array.from({length:7},(_,i)=>{const k=shiftDay(weekStart,i),hasClasses=[...classes,...events].some(c=>uiDay(c.starts_at)===k);return '<button type="button" data-ui="agenda-date" data-id="'+k+'" class="'+(k===agendaDay?'active ':'')+(k===today?'today':'')+'" aria-pressed="'+String(k===agendaDay)+'"><small>'+['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'][i]+'</small><span>'+Number(k.slice(-2))+'</span><i class="ui-week-dot'+(hasClasses?' has-classes':'')+'" aria-hidden="true"></i></button>'}).join('')+ '</div>':'<span class="agenda-other-period">'+esc(period)+'</span>')+nextArrow+'</div>' +(d.events===null?'<p class="muted">No pudimos cargar los eventos. <button type="button" class="ui-text-link" data-ui="retry-events">Reintentar</button></p>':'')+agendaContent;
  }
  if(tab==='Finanzas'){
-  if(manager&&paid)app.innerHTML+='<button data-community="reports" class="ui-text-link">Caja, gastos y actividad</button><button class="ui-text-link" data-community="transfer">Revisar transferencias de Excel</button>';
+  if(manager&&paid)app.innerHTML+='<button data-community="reports" class="ui-text-link">Caja, gastos y actividad</button><button class="ui-text-link" data-community="transfer">Importar cartola o transferencias</button>';
   app.innerHTML+='<div class="finance-period"><button type="button" data-ui="finance-month" data-id="'+monthShift(selected,-1)+'" aria-label="Mes anterior">'+navIcon('M15 18l-6-6 6-6')+'</button><strong>'+esc(fmtDay(selected+'-01',{month:'long',year:'numeric'}))+'</strong><button type="button" data-ui="finance-month" data-id="'+monthShift(selected,1)+'" aria-label="Mes siguiente" '+(selected>=month?'disabled':'')+'>'+navIcon('M9 18l6-6-6')+'</button></div>'+
   '<section class="finance-summary"><small>Ingresos del mes</small><strong class="finance-total">'+clp(collected)+'</strong><div class="finance-bar" role="progressbar" aria-label="Cuotas del mes pagadas" aria-valuenow="'+ratio+'" aria-valuemin="0" aria-valuemax="100"><span style="width:'+ratio+'%"></span></div><div class="finance-summary-metrics"><span><small>Por cobrar</small><strong>'+clp(pending+overdue)+'</strong></span><span><small>Cuotas pagadas</small><strong>'+ratio+'%</strong></span></div></section>'+
   (manager&&paid&&periodOpen.length?'<button type="button" class="ui-primary bulk-pay-entry" data-ui="bulk-pay">'+navIcon('M5 12l4 4L19 6')+'Registrar pagos</button>':'')+
@@ -1189,7 +1366,7 @@ function render(){
  
 }
 async function teamRequests(){const v=await api('onboarding/team',{academy_id:academy,action:'requests'});const target=$('#team-requests');if(target)target.innerHTML=(v.requests||[]).map(x=>'<div class="team-request"><strong>'+esc(x.name)+'</strong><small>'+esc(x.phone||'')+'</small><button data-ui="team-approve" data-id="'+esc(x.id)+'">Aceptar</button><button class="secondary" data-ui="team-reject" data-id="'+esc(x.id)+'">Rechazar</button></div>').join('')||uiEmpty('Sin solicitudes')}
-function uiOpen(key,id='',discipline=''){if(key==='import-students'&&!['import-review','import-students'].includes(uiDetail?.key)){importDraft='';importPreview=null}const parent=(['student-detail','student-payment-history','class-detail','manage-student-plan'].includes(uiDetail?.key)&&['due-detail','payment-detail','class-detail','edit-student','edit-class','book','stop-plan','change-student-plan','assign-plan','grade-edit'].includes(key))?uiDetail:null;uiDetail={key,id,discipline,...(parent?{parent}:{})};status.textContent='';render();window.scrollTo(0,0)}
+function uiOpen(key,id='',discipline=''){if(key==='import-students'&&me&&isManager()){universalImport('students');return;}if(key==='import-students'&&!['import-review','import-students'].includes(uiDetail?.key)){importDraft='';importPreview=null}const parent=(['student-detail','student-payment-history','class-detail','manage-student-plan'].includes(uiDetail?.key)&&['due-detail','payment-detail','class-detail','edit-student','edit-class','book','stop-plan','change-student-plan','assign-plan','grade-edit'].includes(key))?uiDetail:null;uiDetail={key,id,discipline,...(parent?{parent}:{})};status.textContent='';render();window.scrollTo(0,0)}
 function uiGo(next){importDraft='';importPreview=null;uiDetail=null;tab=next;morePage=null;refMode=null;refData=null;status.textContent='';render();window.scrollTo(0,0)}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-ui]');if(!b)return;const k=b.dataset.ui,id=b.dataset.id||'';if(k==='student-page'){if(!b.disabled&&Number.isSafeInteger(Number(id))){studentPage=Number(id);render();window.scrollTo(0,0)}return}if(k==='session-view'){sessionView=id==='Notas'?'Notas':'Lista';render();return}if(k==='class-detail'){sessionView=b.dataset.sessionView==='Notas'?'Notas':'Lista';uiOpen(k,id);return}if(k==='quick-student-pay'){openStudentPayment(id);return}if(k==='attendance-all'){if(!confirm('¿Marcar a todos los alumnos inscritos como presentes?'))return;action(async()=>{await api('class-session',{academy_id:academy,class_id:id,action:'attendance-all'});await refresh();msg('Asistencia guardada.',true)});return}if(k==='attendance'){action(async()=>{await api('class-session',{academy_id:academy,class_id:id,student_id:b.dataset.student,action:'attendance',status:b.getAttribute('aria-pressed')==='true'?'unmarked':b.dataset.state});await refresh();msg('Asistencia guardada.',true)});return}if(k==='retry-events'){action(async()=>{await loadEvents();render()});return}if(k==='portal-reload'){action(loadPortal);return}if(k==='portal-accept'||k==='portal-reject'){if(!confirm(k==='portal-accept'?'¿Confirmar esta reserva? Se vinculará al alumno por correo o se creará su ficha.':'¿Rechazar esta solicitud?'))return;action(async()=>{await api('portal/manage',{academy_id:academy,action:k==='portal-accept'?'accept':'reject',id});await refresh();await loadPortal();msg('Solicitud actualizada.',true)});return}if(k==='finance-month'){financeMonth=id;render();return}if(k==='team'){uiOpen('team');action(async()=>{await teamRequests()});return}if(k==='team-generate'){action(async()=>{const v=await api('onboarding/team',{academy_id:academy,action:'generate'});$('#team-code').textContent=v.code+' · Válido 7 días, un uso.'});return}if(k==='team-approve'||k==='team-reject'){action(async()=>{await api('onboarding/team',{academy_id:academy,action:k.slice(5),id});await teamRequests()});return}if(k==='ref-scope'){if(busy||!isManager())return;if(refMode===id&&refData)return;selectedCode='';refMode=id;refData=null;render();action(async()=>{await loadRef(id)});return}if(k==='back'){if(app.querySelector('.ui-form form')&&[...app.querySelectorAll('.ui-form input,.ui-form select,.ui-form textarea')].some(x=>x.type==='checkbox'?x.checked!==x.defaultChecked:x.tagName==='SELECT'?[...x.options].some(o=>o.selected!==o.defaultSelected&&[...x.options].some(p=>p.defaultSelected)):x.value!==x.defaultValue)&&!confirm('¿Descartar los cambios sin guardar?'))return;uiDetail=uiDetail?.parent|| (uiDetail?.key==='student-payment-history'||uiDetail?.key==='manage-student-plan'||uiDetail?.key==='change-student-plan'?{key:'student-detail',id:uiDetail.id}:uiDetail?.key==='due-detail'&&tab==='Alumnos'?{key:'student-detail',id:dash.dues?.find(x=>x.id===uiDetail.id)?.student_id}:uiDetail?.key==='due-detail'&&tab==='Finanzas'?{key:'finance-dues'}:uiDetail?.key==='payment-detail'&&tab==='Finanzas'?{key:'finance-history'}:uiDetail?.key==='plan-detail'&&tab==='Finanzas'?{key:'finance-plans'}:uiDetail?.key==='import-review'?{key:'import-students'}:uiDetail?.key==='belt-catalog-edit'?{key:'belt-catalogs'}:uiDetail?.key==='grade-edit'?{key:'student-detail',id:uiDetail.id}:null);render();window.scrollTo(0,0);return}if(k==='mp-setup'){uiDetail=null;tab='Más';morePage='mp';refMode=null;refData=null;render();window.scrollTo(0,0);return}if(k==='membership'){uiDetail=null;tab='Más';morePage='membership';refMode=null;refData=null;render();window.scrollTo(0,0);return}if(k==='charges'){uiGo('Finanzas');return}if(k==='today'){agendaDay=uiDay(Date.now());agendaMode='Semana';uiGo('Agenda');return}if(k==='agenda-mode'){agendaMode=id;render();return}if(k==='agenda-date'){agendaDay=id;render();return}if(k==='agenda-prev'||k==='agenda-next'){const sign=k==='agenda-prev'?-1:1;if(agendaMode==='Mes'){const x=new Date(agendaDay+'T12:00:00Z');x.setUTCDate(1);x.setUTCMonth(x.getUTCMonth()+sign);agendaDay=x.toISOString().slice(0,10)}else agendaDay=shiftDay(agendaDay,sign*(agendaMode==='Semana'?7:1));render();return}uiOpen(k,id,b.dataset.discipline||'')});
 // Native disclosure stays on the current page; outside click and Escape close it.
@@ -1321,7 +1498,7 @@ body.signed-in .student-swipe-hint svg{width:20px;height:20px}
 body.signed-in .student-belt-text{display:grid;gap:5px;font-size:13px;line-height:1.3;overflow-wrap:anywhere;max-height:100%;overflow:auto}
 body.signed-in .student-belt-text strong,body.signed-in .student-belt-text small{display:block}
 body.signed-in .student-belt-text small{color:#555a50}
-.launch-guide section[hidden]{display:none!important}.launch-guide .fields{display:grid;grid-template-columns:1fr;gap:12px}.launch-guide button{width:100%;margin-top:10px;min-height:48px}.launch-guide progress{height:8px}.launch-guide h2{font-size:23px}.community-content textarea{width:100%;font-size:16px}.community-content [role=alert]{color:#932323}.ask-options{overflow-x:auto;max-height:112px}
+.import-review-row{padding:12px 0;border-bottom:1px solid #d8d9d1;overflow-wrap:anywhere}.import-review-row label{margin:6px 0}.import-review-row small{color:#932323}.community-content [data-mapping]{display:grid;gap:8px}.community-content [data-stage] select{max-width:100%;font-size:16px}.community-content [data-history]{margin:8px 0}.launch-guide section[hidden]{display:none!important}.launch-guide .fields{display:grid;grid-template-columns:1fr;gap:12px}.launch-guide button{width:100%;margin-top:10px;min-height:48px}.launch-guide progress{height:8px}.launch-guide h2{font-size:23px}.community-content textarea{width:100%;font-size:16px}.community-content [role=alert]{color:#932323}.ask-options{overflow-x:auto;max-height:112px}
 .student-pay-sheet{position:fixed;inset:auto 0 0;width:min(100%,540px);max-width:100%;max-height:90svh;margin:0 auto;border:0;border-radius:20px 20px 0 0;padding:22px 20px max(22px,env(safe-area-inset-bottom));background:#fff;color:#111213;overflow:auto}
 .student-pay-sheet::backdrop{background:#11121366}.student-sheet-head{display:flex;justify-content:space-between;align-items:center;gap:10px}.student-sheet-head h2{margin:0;font-size:22px}.student-sheet-head button{height:44px;width:44px;background:none;color:#111213;border:0;font-size:25px}.student-sheet-amount{display:block;font-size:32px;margin:12px 0}.student-pay-sheet fieldset{display:grid;gap:6px;padding:0;border:0;margin:16px 0}.student-pay-sheet legend{font-weight:600}.student-pay-sheet label{display:flex;align-items:center;gap:10px;min-height:44px}.student-pay-sheet input[type=radio]{width:20px;height:20px;accent-color:#111213}.student-sheet-error{color:#9c2929;font-size:13px}.student-pay-sheet .ui-primary{width:100%;margin:0}
 @media(prefers-reduced-motion:reduce){body.signed-in .student-swipe-front{transition:none}}
@@ -1582,6 +1759,7 @@ document.addEventListener('click',event=>{
   log.scrollTop=log.scrollHeight
  };
  line(internal?'¿Qué quieres revisar de la academia?':'¿En qué puedo ayudarte?');
+ if(manager){const imp=document.createElement('button');imp.type='button';imp.className='community-link';imp.textContent='Importar archivo';imp.onclick=()=>{modal.close();universalImport()};modal.querySelector('form').after(imp)}
  if(!internal){const human=document.createElement('a');human.href='/alumno?chat='+encodeURIComponent(location.pathname.split('/')[2]);human.textContent='Hablar con una persona';human.style.color='#1c361b';modal.querySelector('form').after(human)}
  const hint=document.createElement('small');hint.textContent='No escribas contraseñas, números de tarjeta ni datos personales.';modal.querySelector('header').after(hint);
  for(const q of internal?['Próximas clases','Ausencias',...(manager?['Cuotas vencidas','Registrar transferencia','Tarjetas','Caja de hoy','Crear examen','Cambiar horario']:[])]:['Horarios','Reservar','Precios','Contacto',...(v.description?['Edades']:[])]){

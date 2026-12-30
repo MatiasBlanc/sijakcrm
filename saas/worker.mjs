@@ -5,7 +5,7 @@ const text=(x,max=120)=>{if(typeof x!=="string"||!x.trim()||x.length>max)fail(40
 const email=x=>{x=text(x,254).toLowerCase();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x))fail(400,"Correo inválido");return x};
 const birthDate=x=>{if(x===undefined||x===null||x==="")return null;const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Santiago",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());if(typeof x!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(x)||x>today||x.slice(0,4)==="0000")fail(400,"Fecha de nacimiento inválida");const d=new Date(x+"T00:00:00Z");if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==x)fail(400,"Fecha de nacimiento inválida");return x};
 const positive=(x,max)=>{if(!Number.isInteger(x)||x<1||x>max)fail(400,"Cantidad inválida");return x};
-const reqBody=async r=>{if(!r.headers.get("content-type")?.includes("application/json"))fail(415,"Se requiere JSON");let b=await r.text();if(b.length>(new URL(r.url).pathname==="/api/students/import"?160000:new URL(r.url).pathname==="/api/portal/manage"?40000:new URL(r.url).pathname==="/api/match-transfers"?48000:["/api/academies","/api/academies/edit"].includes(new URL(r.url).pathname)?32768:16384))fail(413,"Solicitud demasiado grande");try{return JSON.parse(b)}catch{fail(400,"JSON inválido")}};
+const reqBody=async r=>{if(!r.headers.get("content-type")?.includes("application/json"))fail(415,"Se requiere JSON");let b=await r.text();if(b.length>(new URL(r.url).pathname==="/api/students/import"?160000:new URL(r.url).pathname==="/api/universal-import"?160000:new URL(r.url).pathname==="/api/portal/manage"?40000:new URL(r.url).pathname==="/api/match-transfers"?48000:["/api/academies","/api/academies/edit"].includes(new URL(r.url).pathname)?32768:16384))fail(413,"Solicitud demasiado grande");try{return JSON.parse(b)}catch{fail(400,"JSON inválido")}};
 const enc=new TextEncoder(),dec=new TextDecoder(),b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))),unb64=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
 const required=(e,n)=>{if(!e[n])fail(503,"Integración sin configurar: "+n);return e[n]};
 async function seal(e,v){const k=await crypto.subtle.importKey("raw",unb64(required(e,"TOKEN_ENCRYPTION_KEY")),"AES-GCM",false,["encrypt"]);const iv=crypto.getRandomValues(new Uint8Array(12));return b64(iv)+"."+b64(await crypto.subtle.encrypt({name:"AES-GCM",iv},k,enc.encode(JSON.stringify(v))))}
@@ -290,6 +290,21 @@ async function route(e,r){const u=new URL(r.url),path=u.pathname,m=r.method;
   return json(await userRpc("crm_chat",b.action,b));
  }
  if(path==="/api/student-portal"&&(m==="GET"||m==="POST")){const b=m==="GET"?{action:"my"}:await reqBody(r);if(!["my","grant","revoke","book","cancel","wait","leave","rate"].includes(b.action)||b.action!=="my"&&(!uuid(b.academy_id)||!uuid(b.student_id))||["book","cancel","wait","leave"].includes(b.action)&&!uuid(b.class_id))fail(400,"Solicitud inválida");return json(await userRpc("crm_student_portal",b.action,b))}
+ if(path==="/api/universal-import"&&m==="POST"){
+  const b=await reqBody(r);if(!uuid(b.academy_id)||!['commit','history','payers'].includes(b.action))fail(400,'Importación inválida');
+  if(b.action==='commit'&&(!uuid(b.batch)||!Array.isArray(b.items)||b.items.length<1||b.items.length>200))fail(400,'Lote inválido');
+  if(b.action==='payers'&&(!Array.isArray(b.keys)||b.keys.length>200||b.keys.some(k=>typeof k!=='string'||!/^[0-9a-f]{64}$/.test(k))))fail(400,'Pagadores inválidos');
+  return json(await userRpc('crm_universal_import',b.action,b));
+ }
+ if(path==="/api/import-map"&&m==="POST"){
+  const b=await reqBody(r);await tenant(e,user,b.academy_id,true,true);
+  if(!['students','transfers','classes','plans','attendance','expenses','grades'].includes(b.mode)||!Array.isArray(b.headers)||b.headers.length<1||b.headers.length>26||b.headers.some(h=>typeof h!=='string'||h.length>64))fail(400,'Encabezados inválidos');
+  const headers=b.headers.map(h=>/@|\d{4}|https?:/i.test(h)?'':h.replace(/[^\p{L}\p{N} _()./-]/gu,'').slice(0,48));
+  if(!e.SIJAK_ASSISTANT)return json({engine:'local',map:{}});
+  const key=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode('user:'+user.id+':'+String(e.SUPABASE_PROXY_SECRET||'sijak')))),x=>x.toString(16).padStart(2,'0')).join('');
+  try{const res=await e.SIJAK_ASSISTANT.fetch('https://assistant.internal/map',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,mode:b.mode,headers})});if(res.ok)return json(await res.json())}catch{}
+  return json({engine:'local',map:{}});
+ }
  if(path==="/api/match-transfers"&&m==="POST"){const b=await reqBody(r);if(!uuid(b.academy_id)||!Array.isArray(b.items)||!b.items.length||b.items.length>200||b.items.some(x=>!x||!uuid(x.id)||!uuid(x.student)||!Number.isSafeInteger(x.amount)||x.amount<=0||!/^[0-9a-f]{64}$/.test(x.key)))fail(400,"Movimientos inválidos.");return json(await userRpc("crm_match_transfers","confirm",b))}
  if(path==="/api/launch"&&m==="POST"){const b=await reqBody(r);if(!uuid(b.academy_id))fail(400,"Academia inválida");return json(await userRpc("crm_launch","launch",b),201)}
  if(path==="/api/portal/manage"&&m==="POST"){const b=await reqBody(r);if(!uuid(b.academy_id)||!["list","save","accept","reject"].includes(b.action))fail(400,"Solicitud inválida");return json(await userRpc("crm_portal_manage",b.action,b))}

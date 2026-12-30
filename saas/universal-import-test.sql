@@ -1,0 +1,33 @@
+begin;
+do $test$
+declare owner_id uuid:=gen_random_uuid(); outsider uuid:=gen_random_uuid(); school uuid:=gen_random_uuid(); sid uuid:=gen_random_uuid(); due1 uuid:=gen_random_uuid(); due2 uuid:=gen_random_uuid(); batch uuid:=gen_random_uuid(); v jsonb; payload jsonb;
+begin
+ insert into auth.users(id,email,email_confirmed_at) select x,x::text||'@example.invalid',now() from unnest(array[owner_id,outsider]) x;
+ insert into public.academies(id,name,created_by,country,city,discipline,student_range,disciplines) values(school,'Prueba temporal',owner_id,'Chile','Coquimbo','Karate','1–20',array['Karate']);
+ insert into public.academy_members values(school,owner_id,'owner') on conflict do nothing;
+ insert into public.crm_students(academy_id,id,name,email) values(school,sid,'Temporal','demo@example.invalid');
+ insert into crm_private.dues(id,academy_id,student_id,amount,due_on,created_by) select x,school,sid,30000,current_date,owner_id from unnest(array[due1,due2]) x;
+ perform set_config('request.jwt.claim.sub',owner_id::text,true);
+ payload:=jsonb_build_object('academy_id',school,'kind','transfers','batch',batch,'items',jsonb_build_array(jsonb_build_object('id',due1,'student',sid,'amount',30000,'key',repeat('a',64),'remember',true,'payer_key',repeat('b',64))));
+ v:=public.crm_universal_import('commit',payload);
+ if v->>'registered' is distinct from '1' then raise exception 'transfer %',v;end if;
+ if public.crm_universal_import('commit',payload)->>'replayed' is distinct from 'true' then raise exception 'retry';end if;
+ v:=public.crm_universal_import('commit',jsonb_set(payload,'{items,0,id}',to_jsonb(due2)));
+ if v->>'error' is null then raise exception 'changed retry';end if;
+ v:=public.crm_universal_import('commit',jsonb_set(jsonb_set(payload,'{items,0,id}',to_jsonb(due2)),'{batch}',to_jsonb(gen_random_uuid())));
+ if v->>'error' is null or (select status from crm_private.dues where id=due2)<>'pending' then raise exception 'duplicate transfer';end if;
+ if jsonb_array_length(public.crm_universal_import('payers',jsonb_build_object('academy_id',school,'keys',jsonb_build_array(repeat('b',64)))))<>1 then raise exception 'payer';end if;
+ v:=public.crm_universal_import('commit',jsonb_build_object('academy_id',school,'kind','plans','batch',gen_random_uuid(),'items','[{"name":"Plan A","amount":30000},{"name":"Plan B","amount":-1}]'::jsonb));
+ if v->>'error' is null or exists(select 1 from public.crm_plans where academy_id=school) then raise exception 'atomicity';end if;
+ v:=public.crm_universal_import('commit',jsonb_build_object('academy_id',school,'kind','plans','batch',gen_random_uuid(),'items','[{"name":"Plan A","amount":30000},{"name":"Plan A","amount":30000}]'::jsonb));
+ if v->>'created' is distinct from '1' or v->>'skipped' is distinct from '1' then raise exception 'dedup plan %',v;end if;
+ v:=public.crm_universal_import('commit',jsonb_build_object('academy_id',school,'kind','students','batch',gen_random_uuid(),'items','[{"name":"Nueva B","email":"new@example.invalid","phone":"","birth_date":null}]'::jsonb));
+ if v->>'created' is distinct from '1' then raise exception 'student %',v;end if;
+ v:=public.crm_universal_import('commit',jsonb_build_object('academy_id',school,'kind','grades','batch',gen_random_uuid(),'items',jsonb_build_array(jsonb_build_object('student_id',sid,'discipline','Karate','rank','Blanco'))));
+ if v->>'created' is distinct from '1' then raise exception 'grade %',v;end if;
+ if jsonb_array_length(public.crm_universal_import('history',jsonb_build_object('academy_id',school)))<>4 then raise exception 'audit';end if;
+ perform set_config('request.jwt.claim.sub',outsider::text,true);
+ if public.crm_universal_import('history',jsonb_build_object('academy_id',school))->>'error' is null then raise exception 'isolation history';end if;
+ if public.crm_universal_import('commit',payload)->>'error' is null then raise exception 'isolation write';end if;
+end $test$;
+rollback;
