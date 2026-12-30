@@ -1,0 +1,52 @@
+function studentOverview(s){
+ const ids=' data-aid="'+esc(s.academy_id)+'" data-sid="'+esc(s.id)+'"';
+ const classes=s.classes.slice().sort((a,b)=>Number(b.booked)-Number(a.booked)||a.starts_at.localeCompare(b.starts_at));
+ const rows=classes.map(c=>{
+  const act=c.booked?'cancel':c.queued?'leave':c.available>0?'book':'wait';
+  const label={cancel:'Cancelar',book:'Reservar',wait:'Lista de espera',leave:'Salir de la lista'}[act];
+  return '<div class="student-portal-row"><div><strong>'+esc(c.name)+'</strong><small>'+esc(date(c.starts_at))+'</small><small>'+(c.booked?'Reserva confirmada':c.queued?'En espera':c.available+' cupos')+'</small></div>'+(s.active?'<button type="button" data-student-book="'+act+'"'+ids+' data-cid="'+esc(c.id)+'">'+label+'</button>':'')+'</div>'
+ }).join('');
+ const grades=Object.entries(s.belt_grades||{}).map(([d,g])=>'<div>'+esc(d)+' · '+esc(g)+'</div>').join('');
+ const rate=productFlags.reviews&&s.attended&&s.active?'<form class="student-rating"'+ids+'><label>Valora tu academia<select name="stars" required><option value="">Selecciona una nota</option>'+[5,4,3,2,1].map(n=>'<option value="'+n+'" '+(n===s.rating?'selected':'')+'>'+n+' de 5</option>').join('')+'</select></label><button class="community-link">Guardar valoración</button></form>':'';
+ if(!productFlags.portalProgress){
+  const open=s.dues.filter(d=>d.status==='pending').sort((a,b)=>String(a.due_on).localeCompare(String(b.due_on)));
+  const dueRows=open.map(d=>'<div class="student-portal-row"><div>'+esc(d.concept||'Cuota')+'<small>Vence '+esc(d.due_on)+'</small></div><strong>'+clp(d.amount)+'</strong></div>').join('');
+  return '<section class="student-record"><div class="portal-hero"><small>'+esc(s.academy)+'</small><h2>'+esc(s.name)+'</h2><p>Saldo pendiente</p><h2>'+clp(s.balance)+'</h2></div><h3>Mis cuotas</h3>'+(dueRows||'<p>No tienes cuotas pendientes.</p>')+(open.length?'<p class="muted">Consulta con tu academia los medios de pago disponibles.</p>':'')+'<h3>Reservar clase</h3>'+(!s.active?'<p>Reservas no disponibles.</p>':'')+(rows||'<p>No hay clases disponibles.</p>')+'</section>';
+ }
+ return '<section class="student-record"><div class="portal-hero"><small>'+esc(s.academy)+'</small><h2>'+esc(s.name)+'</h2>'+grades+'<p>'+Number(s.attended||0)+' asistencias · Saldo pendiente '+clp(s.balance)+'</p></div>'+(s.slug?'<div class="community-actions"><a class="community-link" href="/a/'+encodeURIComponent(s.slug)+'">Ver academia</a><a class="community-link" href="/alumno?chat='+encodeURIComponent(s.slug)+'">Escribir</a></div>':'')+'<h3>Próximas clases</h3>'+(!s.active?'<p>Reservas no disponibles.</p>':'')+(rows||'<p>No hay clases para los próximos 30 días.</p>')+'<details><summary>Cuotas e historial</summary>'+(s.dues.map(d=>'<div class="student-portal-row"><div>'+esc(d.concept||d.due_on)+'<small>'+(d.status==='paid'?'Pagada':'Pendiente')+' · '+esc(d.due_on)+'</small></div><strong>'+clp(d.amount)+'</strong></div>').join('')||'<p>No hay cuotas registradas.</p>')+'</details>'+rate+'</section>'
+}
+let pendingChat='';
+async function loadStudentPortal(){
+ try{
+  const rows=await api('student-portal');studentSigned=true;document.body.classList.remove('signed-in','auth-page');document.body.classList.add('portal-page');$('#account').innerHTML='<button class="community-link" id="student-logout">Salir</button>';
+  app.innerHTML='<div class="public-portal student-private"><h1>Mi portal</h1><div class="community-actions">'+(productFlags.discovery?'<a class="community-link" href="/descubrir">Descubrir</a>':'')+(productFlags.chat?'<button data-community="mine" class="portal-cta">Mis chats</button>':'')+'</div>'+(rows.map(studentOverview).join('')||'<section><h2>¿Ya entrenas en una academia?</h2><p>Para ver clases y cuotas, pide a tu instructor que habilite tu acceso con el correo de tu ficha.</p></section>')+'<a href="/">Acceso de instructores</a></div>';
+  $('#student-logout').onclick=async()=>{try{await api('logout',{},false);studentSigned=false;location.replace('/alumno')}catch(e){msg(e.message)}};
+  for(const b of app.querySelectorAll('[data-student-book]'))b.onclick=async()=>{
+   const action=b.dataset.studentBook;
+   if(action==='wait'&&!confirm('Si otro alumno cancela desde su portal y eres el siguiente, tu reserva se confirmará automáticamente. ¿Entrar en la lista?'))return;
+   if(action==='cancel'&&!confirm('¿Cancelar tu reserva y liberar el cupo?'))return;
+   b.disabled=true;try{await api('student-portal',{action,academy_id:b.dataset.aid,student_id:b.dataset.sid,class_id:b.dataset.cid});await loadStudentPortal();msg(({book:'Reserva confirmada.',cancel:'Reserva cancelada.',leave:'Saliste de la lista.',wait:'Estás en lista de espera.'})[action],true)}catch(e){msg(e.message);b.disabled=false}
+  };
+  for(const f of app.querySelectorAll('.student-rating'))f.onsubmit=async e=>{e.preventDefault();e.stopPropagation();try{await api('student-portal',{action:'rate',academy_id:f.dataset.aid,student_id:f.dataset.sid,stars:f.elements.stars.value});f.querySelector('button').textContent='Valoración guardada'}catch(x){msg(x.message)}};
+  if(pendingChat&&productFlags.chat){const slug=pendingChat;pendingChat='';history.replaceState(null,'','/alumno');try{sessionStorage.removeItem('sijak_target')}catch{}await sijakChat(false,slug)}
+ }catch(e){if(e.code===401){studentSigned=false;document.body.classList.remove('portal-page');authView='login';authMode='login';authUI()}else{app.innerHTML='<p>'+esc(e.message)+'</p><button id="student-retry">Reintentar</button>';$('#student-retry').onclick=loadStudentPortal}}
+}
+function csvContent(rows){
+ return '\ufeff'+rows.map(row=>row.map(v=>{const s=String(v??'');return '"'+(/^[\s\u0000-\u001f]*[=+@-]/.test(s)?"'":'')+s.replaceAll('"','""')+'"'}).join(';')).join('\r\n')
+}
+function downloadCsv(rows,name){
+ const url=URL.createObjectURL(new Blob([csvContent(rows)],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download=name+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+}
+function studentTable(students,a,today,classes,bookings,mayExport){
+ return '<div class="student-table-scroll" tabindex="0" aria-label="Tabla de alumnos"><table class="student-table"><thead><tr><th>Nombre</th><th>Edad</th><th>Categoría</th><th>Cinturón</th></tr></thead><tbody>'+students.map(s=>'<tr><td><button type="button" data-ui="student-detail" data-id="'+esc(s.id)+'">'+esc(s.name)+'</button></td><td>'+esc(studentAge(s.birth_date,today)??'—')+'</td><td>'+esc(studentGroups(s,classes,bookings).join(' · ')||'—')+'</td><td>'+esc(academyDisciplines(a).map(d=>s.belt_grades?.[d]).filter(Boolean).join(' · ')||'—')+'</td></tr>').join('')+'</tbody></table></div>'+(mayExport?'<div class="student-export"><button type="button" class="ui-text-link" data-ui="student-export">Exportar Excel</button><button type="button" class="ui-text-link" data-ui="student-export-csv">CSV</button></div>':'');
+}
+function exportStudents(csv=false){
+ if(!isManager())return;
+ const query=studentNormalize(studentSearch.trim()),rows=dash.crm_students.filter(s=>!query||[s.name,s.email,s.phone].some(v=>studentNormalize(v).includes(query))).sort((a,b)=>String(a.name).localeCompare(String(b.name),'es'));
+ const data=[['Nombre','Correo','Teléfono','Nacimiento','Clases','Grados'],...rows.map(s=>[s.name,s.email,s.phone,s.birth_date,studentGroups(s,dash.crm_classes,dash.crm_bookings).join(' · '),Object.values(s.belt_grades||{}).join(' · ')])];
+ if(csv){downloadCsv(data,'alumnos');return}
+ const url=URL.createObjectURL(excelBook(data)),a=document.createElement('a');a.href=url;a.download='alumnos.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+const studentNormalize=v=>String(v||'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLocaleLowerCase('es');
+const studentViewGesture=(dx,dy)=>Math.abs(dy)>=28&&Math.abs(dy)>Math.abs(dx)*1.35;
+function toggleStudentView(){studentView=studentView==='list'?'table':'list';render()}

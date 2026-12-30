@@ -1,0 +1,52 @@
+   panel.innerHTML='<div class="community-actions">'+(staff?'<select aria-label="Etapa"><option value="">Todas las etapas</option>'+stepOptions(filter)+'</select>':'<a href="/descubrir">Buscar academias</a>')+'<button class="community-link" data-refresh>Actualizar</button></div><div class="chat-list">'+(rows.slice(0,30).map((t,i)=>'<button data-index="'+i+'"><strong>'+esc(t.label)+'</strong><small>'+esc([leadSteps[t.stage],date(t.updated_at),t.unread?t.unread+' sin leer':''].filter(Boolean).join(' · '))+'</small><span>'+esc(t.preview)+'</span></button>').join('')||'<p>Aquí aparecerán tus conversaciones.</p>')+'</div><div class="community-actions">'+(offset?'<button data-prev>Anterior</button>':'')+(rows.length>30?'<button data-next>Siguiente</button>':'')+'</div>';
+   panel.querySelector('[data-refresh]').onclick=inbox;
+   if(staff)panel.querySelector('select').onchange=e=>{filter=e.target.value;offset=0;inbox()};
+   for(const b of panel.querySelectorAll('[data-index]'))b.onclick=()=>conversation(rows[b.dataset.index]);
+   for(const b of panel.querySelectorAll('[data-prev],[data-next]'))b.onclick=()=>{offset+=b.hasAttribute('data-next')?30:-30;inbox()};
+  }catch(e){report(e)}
+ }
+ async function conversation(t){
+  const stamp=++version;let thread=t.id,history=[],loading=false,sending=false,nonce,prior;
+  const valid=()=>alive()&&version===stamp;
+  panel.innerHTML='<div class="chat-title"><button class="community-link" data-back>‹ Chats</button><strong>'+esc(t.label)+'</strong></div>'+(staff?'<label>Seguimiento<select>'+stepOptions(t.stage)+'</select></label>':'')+'<div class="chat-log" role="log"></div><form class="chat-compose"><input aria-label="Mensaje" placeholder="Escribe un mensaje" maxlength="1200" required autocomplete="off"><button>Enviar</button></form>';
+  panel.querySelector('[data-back]').onclick=inbox;
+  if(staff)panel.querySelector('select').onchange=async e=>{const b=e.target;b.disabled=true;try{await rpc('stage',{thread,stage:b.value});t.stage=b.value;error.textContent='Etapa guardada.'}catch(x){b.value=t.stage;report(x)}finally{b.disabled=false}};
+  const log=panel.querySelector('.chat-log'),form=panel.querySelector('form'),input=form.querySelector('input');
+  function display(v,older=false){
+   if(!valid())return;thread=v.thread;
+   const height=log.scrollHeight,top=log.scrollTop,follow=!history.length||height-top-log.clientHeight<80;
+   const map=new Map(history.map(x=>[x.id,x]));for(const m of v.messages)map.set(m.id,m);
+   if(history.length===map.size&&history.length){if(older)log.querySelector('[data-older]')?.remove();return}
+   history=[...map.values()].sort((a,b)=>a.id-b.id);
+   log.innerHTML=(history.length>=40&&(!older||v.messages.length===40)?'<button class="community-link" data-older>Ver anteriores</button>':'')+history.map(m=>'<p class="'+(m.mine?'outgoing':'incoming')+'">'+esc(m.body)+'<small>'+esc(date(m.created_at))+'</small></p>').join('');
+   const b=log.querySelector('[data-older]');if(b)b.onclick=()=>read(true);
+   if(older)log.scrollTop=top+log.scrollHeight-height;else log.scrollTop=follow?log.scrollHeight:top
+  }
+  async function read(older=false){
+   if(!valid()||!thread||loading||sending)return;loading=true;
+   try{display(await rpc('read',{thread,...(older?{before:history[0].id}:{})}),older)}catch(e){report(e)}finally{loading=false}
+  }
+  async function poll(){if(!valid())return;if(!document.hidden)await read();if(valid())timeout=setTimeout(poll,12000)}
+  form.onsubmit=async e=>{e.preventDefault();e.stopPropagation();const body=input.value.trim();if(!body||sending)return;
+   if(prior!==body){nonce=crypto.randomUUID();prior=body}sending=true;form.querySelector('button').disabled=true;error.textContent='';
+   try{const v=await rpc('send',{thread,slug,body,nonce});if(!valid())return;display(v);if(input.value.trim()===body)input.value='';prior=null;log.scrollTop=log.scrollHeight;input.focus()}catch(x){report(x)}finally{sending=false;form.querySelector('button').disabled=false}
+  };
+  if(!thread)log.textContent='Tu mensaje y el correo de tu cuenta se compartirán con la administración de esta academia. Puedes volver a consultar sus respuestas en Mi portal.';
+  poll()
+ }
+ if(direct){conversation(direct);return}
+ if(slug){
+  try{const profile=await api('portal/public?slug='+encodeURIComponent(slug));if(!alive())return;
+   const found=await rpc('lookup',{slug});if(alive())conversation({id:found.thread||undefined,label:profile.name})
+  }catch(e){report(e)}
+ }else inbox()
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-community]');if(!b)return;
+ if(b.dataset.community==='launch'&&me&&isManager())launchAcademy();
+ if(b.dataset.community==='transfer'&&me&&isManager())universalImport('transfers');
+ if(b.dataset.community==='import'&&me&&isManager())universalImport(b.dataset.mode||'students');
+ if(b.dataset.community==='inbox'&&me&&isManager())uiOpen('chat-inbox');
+ if(b.dataset.community==='mine'&&studentSigned&&productFlags.chat)sijakChat();
+ if(b.dataset.community==='reports'&&me&&isManager())showReports()
+});

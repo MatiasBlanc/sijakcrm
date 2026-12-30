@@ -1,0 +1,116 @@
+const uiDay=x=>!Number.isFinite(Date.parse(x))&&typeof x!=='number'?'':dayFormat.format(new Date(x));
+// The dashboard previews only the nearest occurrence of each named class.
+const nextDistinctClasses=(classes,now)=>{const seen=new Set();return classes.filter(c=>Date.parse(c.starts_at)>=now).sort((x,y)=>Date.parse(x.starts_at)-Date.parse(y.starts_at)).filter(c=>{const key=String(c.name||'').trim().replace(/\s+/g,' ').toLocaleLowerCase('es');if(seen.has(key))return false;seen.add(key);return true}).slice(0,5)};
+const shiftDay=(d,n)=>{const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
+const localTime=x=>new Date(x).toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit',timeZone:'America/Santiago'});
+const agendaTime=x=>new Intl.DateTimeFormat('es-CL',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'America/Santiago'}).format(new Date(x));
+const paymentLabel=s=>({approved:'Aprobado',authorized:'Autorizada',pending:'Pendiente',paid:'Pagado',rejected:'Rechazado',cancelled:'Cancelado',failed:'Fallido',refunded:'Devuelto',in_process:'En proceso',creating:'En preparación',paused:'Pausada'}[s]||String(s||'—'));
+const uiEmpty=title=>'<p class="ui-empty">'+esc(title)+'</p>';
+const agendaEmpty=(day,mode)=>{
+ const message=mode==='Día'?'No hay actividades programadas para este '+fmtDay(day,{weekday:'long'}):mode==='Semana'?'No hay actividades programadas esta semana':'No hay actividades programadas en este mes';
+ return '<section class="ui-empty ui-agenda-empty">'+navIcon('M4 5h16v16H4z M8 3v4 M16 3v4 M4 10h16 M9 15h2 M14 15h2')+'<h2>'+esc(message)+'</h2><p>Las clases y eventos que programes aparecerán aquí.</p>'+'</section>';
+};
+const uiRow=(title,sub,tail='',action='',id='')=>'<'+(action?'button type="button" data-ui="'+action+'" data-id="'+esc(id)+'"':'div')+' class="ui-row"><span class="ui-row-text"><strong>'+esc(title)+'</strong>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</span>'+(tail?'<span class="ui-row-tail">'+esc(tail)+'</span>':'')+(action?navIcon('M9 18l6-6-6-6'):'')+'</'+(action?'button':'div')+'>';
+const instructorNames=(c,roster)=>(c?.instructor_ids||[]).map(id=>roster?.find(x=>x.id===id)?.name||'Instructor no disponible');
+const initials=name=>name.split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase();
+const shortInstructor=name=>{const parts=name.split(/\s+/).filter(Boolean);return name==='Instructor no disponible'?name:parts.length>1?parts[0]+' '+parts.at(-1)[0]+'.':name};
+const instructorLine=(c,roster,full=false)=>{const names=instructorNames(c,roster);if(!names.length)return full?'<p class="instructor-detail muted">Sin instructor asignado</p>':'';const label=names.length===1?'Instructor: ':'Instructores: ';return '<span class="instructor-line'+(full?' instructor-detail':'')+'" aria-label="'+esc(label+names.join(', '))+'"><span class="instructor-avatars" aria-hidden="true">'+names.slice(0,2).map(n=>'<span>'+esc(initials(n))+'</span>').join('')+(names.length>2?'<span>+'+(names.length-2)+'</span>':'')+'</span><span>'+esc(label+(full?names.join(', '):names.slice(0,2).map(shortInstructor).join(', ')+(names.length>2?' +'+(names.length-2):'')))+'</span></span>'};
+const instructorPicker=(d,c)=>{const roster=d.instructors;if(!Array.isArray(roster))return '<p class="muted">No pudimos cargar los instructores. La asignación existente se conservará.</p>';if(!roster.length)return '<p class="muted">No hay instructores disponibles en tu equipo.</p>';const ids=c?.instructor_ids||[];return '<fieldset class="instructor-picker"><legend>Instructores</legend><input type="hidden" name="instructor_selection" value="yes">'+(ids.some(id=>!roster.some(x=>x.id===id))?'<p class="muted">Los miembros que ya no están en el equipo se quitarán al guardar.</p>':'')+roster.map(x=>'<label><input type="checkbox" name="instructor_ids" value="'+esc(x.id)+'" '+(ids.includes(x.id)?'checked':'')+'><span>'+esc(x.name)+'</span></label>').join('')+'</fieldset>'};
+const eventTypes={championship:'Campeonato',exam:'Examen',seminar:'Seminario'};
+const addIcons={student:'M16 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2 M9.5 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M19 8v6 M16 11h6',import:'M12 3v12 M7 10l5 5 5-5 M4 15v5h16v-5',class:'M4 5h16v16H4z M8 3v4 M16 3v4 M4 10h16 M9 15h6',event:'M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z',pay:'M3 6h18v12H3z M3 10h18 M7 15h3',plus:'M12 5v14 M5 12h14'};
+const uiAdd=(label,items,iconsOnly=false)=>'<details class="ui-add-menu'+(iconsOnly?' icons-only':'')+'"><summary class="ui-add" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+navIcon(addIcons.plus)+'</summary><div class="ui-add-options" role="group" aria-label="'+esc(label)+'">'+items.map(([key,title,icon])=>'<button type="button" data-ui="'+key+'" aria-label="'+esc(title)+'" title="'+esc(title)+'">'+navIcon(addIcons[icon]||addIcons.plus)+(iconsOnly?'':'<span>'+esc(title)+'</span>')+'</button>').join('')+'</div></details>';
+const eventLocalValue=x=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(x)).replace(' ','T');
+const eventForm=(event,day)=>form('agenda-events','<input type="hidden" name="action" value="'+(event?'edit':'create')+'">'+(event?'<input type="hidden" name="id" value="'+esc(event.id)+'">':'')+editSelect('Tipo de evento','event_type',Object.entries(eventTypes),event?.event_type||'')+editInput('Nombre del evento','name',event?.name||'','text','required minlength="2" maxlength="120"')+editInput('Fecha y hora','starts_at',event?eventLocalValue(event.starts_at):day+'T18:00','datetime-local','required')+editInput('Lugar (opcional)','location',event?.location||'','text','maxlength="200"'),event?'Guardar cambios':'Crear evento');
+const metricLine=items=>'<div class="ui-metric-line">'+items.map(([label,value])=>'<div><small>'+label+'</small><strong>'+esc(String(value))+'</strong></div>').join('')+'</div>';
+const fmtDay=(d,options)=>new Intl.DateTimeFormat('es-CL',{...options,timeZone:'UTC'}).format(new Date(d+'T12:00:00Z'));
+const uiHeading=(title,extra="")=>'<div class="more-heading"><button type="button" class="more-back" data-ui="back" aria-label="Volver">'+navIcon('M15 18l-6-6 6-6')+'</button><h1>'+esc(title)+'</h1>'+extra+'</div>';
+const academyDisciplines=a=>[...new Set((a.disciplines?.length?a.disciplines:[a.discipline]).filter(Boolean))];
+const blackRanks=n=>Array.from({length:n},(_,i)=>'Negro · '+(i+1)+'º Dan');
+const beltDefaults={
+ 'Taekwon-Do ITF':['Blanco · 10º Gup','Blanco punta amarilla · 9º Gup','Amarillo · 8º Gup','Amarillo punta verde · 7º Gup','Verde · 6º Gup','Verde punta azul · 5º Gup','Azul · 4º Gup','Azul punta roja · 3º Gup','Rojo · 2º Gup','Rojo punta negra · 1º Gup',...blackRanks(9)],
+ 'Taekwondo WT':['Blanco','Amarillo','Verde','Azul','Rojo','Negro',...blackRanks(9)],
+ 'Karate':['Blanco','Amarillo','Naranja','Verde','Azul','Marrón',...blackRanks(10)],
+ 'Judo':['Blanco','Amarillo','Naranja','Verde','Azul','Marrón',...blackRanks(10)],
+ 'Jiu-jitsu brasileño (BJJ)':['Blanco','Gris','Amarillo','Naranja','Verde','Azul','Morado','Marrón','Negro','Coral','Rojo'],
+ 'Aikido':['Blanco','Amarillo','Naranja','Verde','Azul','Marrón',...blackRanks(8)]
+};
+const beltOptions=(a,d)=>Object.hasOwn(a.belt_catalogs||{},d)?a.belt_catalogs[d]:(Object.hasOwn(beltDefaults,d)?beltDefaults[d]:[]);
+const beltColor=rank=>{const v=String(rank||'').toLowerCase();return [['blanco','#fff'],['amarillo','#e9bd29'],['naranja','#ed8c28'],['verde','#25884d'],['azul','#295bbd'],['morado','#7b489b'],['marrón','#79533a'],['rojo','#c84539'],['negro','#171819'],['gris','#9b9b9b'],['coral','#e17b6e']].find(([k])=>v.startsWith(k))?.[1]||'#d8d9d1'};
+const beltMark=rank=>{if(!rank)return '';const tip=String(rank).match(/\bpunta\s+(\w+)/i)?.[1],base=beltColor(rank),accent=tip?beltColor(({amarilla:'amarillo',roja:'rojo',negra:'negro',blanca:'blanco',morada:'morado',naranja:'naranja'})[tip.toLowerCase()]||tip):null;return '<span class="belt-mark" aria-hidden="true" style="background:'+(accent?'linear-gradient(to right,'+base+' 0 76%,'+accent+' 76% 100%)':base)+'"></span>'};
+const studentAge=(birth,today=uiDay(Date.now()))=>{if(typeof birth!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(birth)||birth>today)return null;const parsed=new Date(birth+'T00:00:00Z');if(!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==birth)return null;return Number(today.slice(0,4))-Number(birth.slice(0,4))-(today.slice(5)<birth.slice(5)?1:0)};
+const studentClassSchedules=(student,classes,bookings,now)=>{const grouped=new Map();for(const c of classes.filter(c=>bookings.some(b=>b.class_id===c.id&&b.student_id===student.id)).sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at))){if(!grouped.has(c.name))grouped.set(c.name,[]);grouped.get(c.name).push(c)}return [...grouped].map(([name,items])=>{const upcoming=items.filter(c=>Date.parse(c.starts_at)>=now),relevant=upcoming.length?upcoming:items.slice(-1),byTime=new Map();for(const c of relevant){const time=agendaTime(c.starts_at),day=fmtDay(uiDay(c.starts_at),{weekday:'short'});if(!byTime.has(time))byTime.set(time,new Set());byTime.get(time).add(day)}return {name,id:relevant[0].id,schedule:[...byTime].map(([time,days])=>[...days].join(' · ')+' · '+time).join(' / ')}})};
+const whatsappReminder=(student,amount)=>{let phone=String(student.phone||'').replace(/[^0-9]/g,'');if(phone.length===9&&phone.startsWith('9'))phone='56'+phone;if(!/^\d{10,15}$/.test(phone))return '';return 'https://wa.me/'+phone+'?text='+encodeURIComponent('Hola '+student.name+', te compartimos un recordatorio de tu saldo pendiente de '+clp(amount)+'. Gracias.')};
+const studentGroups=(student,classes,bookings)=>[...new Set(classes.filter(c=>bookings.some(b=>b.class_id===c.id&&b.student_id===student.id)).map(c=>c.name).filter(Boolean))];
+const oldestDue=(student,dues)=>dues.filter(x=>x.student_id===student.id&&x.status==='pending').sort((a,b)=>String(a.due_on).localeCompare(String(b.due_on))||String(a.id).localeCompare(String(b.id)))[0];
+const swipeDirection=(dx,dy)=>Math.abs(dx)>=48&&Math.abs(dx)>Math.abs(dy)*1.35?(dx>0?'pay':'belt'):null;
+const studentCard=(a,s,today,classes=[],bookings=[],dues=[],mayPay=false)=>{
+ const age=studentAge(s.birth_date,today),disciplines=academyDisciplines(a),grades=disciplines.filter(d=>s.belt_grades?.[d]),groups=studentGroups(s,classes,bookings),due=mayPay?oldestDue(s,dues):null;
+ const beltText=grades.length?grades.map(d=>s.belt_grades[d]+(disciplines.length>1?' · '+d:'')).join('; '):'Sin cinturón asignado';
+ const belts=grades.length?grades.map(d=>beltMark(s.belt_grades[d]).replace('to right','to bottom')).join(''):'<span class="belt-mark" aria-hidden="true" style="background:#d8d9d1"></span>';
+ const sub=[age===null?'Edad sin registrar':age+' años',groups.length?groups.join(' · '):'Sin categoría'].join(' · ');
+ const pay='<span class="student-swipe-hint">'+navIcon('M5 12l4 4L19 6')+'<span>'+ (due?'Registrar pago':mayPay?'Sin cuotas pendientes':'Pago no disponible')+'</span></span>';
+ const gradePanel='<div class="student-belt-text">'+(grades.length?grades.map(d=>'<span><strong>'+esc(s.belt_grades[d])+'</strong>'+(disciplines.length>1?'<small>'+esc(d)+'</small>':'')+'</span>').join(''):'<span>Sin cinturón asignado</span>')+'</div>';
+ return '<div class="student-swipe" data-student-card data-side="none"'+(due?' data-student-pay="'+esc(due.id)+'"':'')+'><div class="student-swipe-pay" data-student-panel="pay" hidden>'+pay+'</div><div class="student-swipe-belt" data-student-panel="belt" hidden>'+gradePanel+'</div><button type="button" class="student-swipe-front student-card-main" data-ui="student-detail" data-id="'+esc(s.id)+'" aria-label="'+esc(s.name+' · '+sub+' · '+beltText)+'"><span class="student-belt-stripe" aria-hidden="true">'+belts+'</span><span class="student-card-copy"><strong>'+esc(s.name)+'</strong><small>'+esc(sub)+'</small></span>'+navIcon('M9 18l6-6-6-6')+'</button></div>';
+};
+function setStudentCardSide(card,side){
+ if(!card)return;
+ if(side!=='none')document.querySelectorAll?.('[data-student-card]').forEach(other=>{if(other!==card&&other.dataset.side!=='none')setStudentCardSide(other,'none')});
+ card.dataset.side=side;card.classList.remove('dragging');card.style.removeProperty('--swipe-x');
+ card.querySelectorAll('[data-student-panel]').forEach(el=>{el.hidden=el.dataset.studentPanel!==side});
+}
+const swipeClamp=(value,width)=>Math.max(-width*.60,Math.min(width*.40,value));
+const swipeTarget=(initial,dx,dy)=>{const dir=swipeDirection(dx,dy);return !dir?initial:initial!=='none'&&dir!==initial?'none':dir};
+const swipeTab=(current,dx)=>{const i=navPages.findIndex(([name])=>name===current),next=i+(dx<0?1:-1);return i>=0&&next>=0&&next<navPages.length?navPages[next][0]:null};
+let studentGesture=null,navGesture=null,suppressSwipeClick=false;
+document.addEventListener('pointerdown',e=>{
+ suppressSwipeClick=false;
+ if(e.button!==0||e.isPrimary===false)return;
+ const view=e.target.closest(".student-view-toggle");if(view){viewGesture={id:e.pointerId,x:e.clientX,y:e.clientY};view.setPointerCapture?.(e.pointerId);return}
+ const front=e.target.closest('.student-swipe-front');
+ if(front){const card=front.closest('[data-student-card]'),width=card.clientWidth,initial=card.dataset.side;studentGesture={card,front,id:e.pointerId,x:e.clientX,y:e.clientY,width,initial,start:initial==='belt'?-width*.60:initial==='pay'?width*.40:0,active:false};return}
+ if(e.pointerType!=='touch'||!me||!dash||busy||uiDetail||morePage||!e.target.closest('main')||e.target.closest('input,textarea,select,dialog,[contenteditable],.workspace-nav,.ui-add-menu,[data-student-card],form,.ui-week,.ui-month,.section-nav,.student-table-scroll,.student-view-toggle,[role="dialog"]'))return;
+ if(e.clientX<20||e.clientX>window.innerWidth-20)return;
+ navGesture={id:e.pointerId,x:e.clientX,y:e.clientY};
+});
+document.addEventListener('pointermove',e=>{
+ const g=studentGesture;if(!g||g.id!==e.pointerId)return;
+ const dx=e.clientX-g.x,dy=e.clientY-g.y;
+ if(!g.active){
+  if(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)){studentGesture=null;return}
+  if(Math.abs(dx)<10||Math.abs(dx)<=Math.abs(dy)*1.35)return;
+  g.active=true;g.front.setPointerCapture?.(e.pointerId);g.card.classList.add('dragging');
+  document.querySelectorAll('[data-student-card]').forEach(other=>{if(other!==g.card&&other.dataset.side!=='none')setStudentCardSide(other,'none')});
+  g.card.querySelectorAll('[data-student-panel]').forEach(el=>{el.hidden=false});
+ }
+ g.card.style.setProperty('--swipe-x',swipeClamp(g.start+dx,g.width)+'px');
+});
+document.addEventListener('pointercancel',e=>{if(viewGesture?.id===e.pointerId)viewGesture=null;if(studentGesture?.id===e.pointerId){const g=studentGesture;studentGesture=null;setStudentCardSide(g.card,g.initial)}if(navGesture?.id===e.pointerId)navGesture=null});
+document.addEventListener('pointerup',e=>{
+ if(viewGesture?.id===e.pointerId){const g=viewGesture;viewGesture=null;if(studentViewGesture(e.clientX-g.x,e.clientY-g.y)){suppressSwipeClick=true;toggleStudentView()}return}
+ const g=studentGesture;
+ if(g?.id===e.pointerId){
+  studentGesture=null;const dx=e.clientX-g.x,dy=e.clientY-g.y,side=swipeTarget(g.initial,dx,dy);
+  if(g.active||side!==g.initial){suppressSwipeClick=true;setStudentCardSide(g.card,side==='pay'&&g.card.dataset.studentPay?'none':side);if(side==='pay'&&g.card.dataset.studentPay)openStudentPayment(g.card.dataset.studentPay)}
+  else setStudentCardSide(g.card,g.initial);
+  return;
+ }
+ const n=navGesture;if(!n||n.id!==e.pointerId)return;navGesture=null;
+ const dx=e.clientX-n.x,dy=e.clientY-n.y;
+ if(Math.abs(dx)>=72&&Math.abs(dx)>Math.abs(dy)*1.6){const next=swipeTab(tab,dx);suppressSwipeClick=true;if(next)uiGo(next)}
+});
+document.addEventListener('click',e=>{
+ if(suppressSwipeClick&&e.detail!==0){suppressSwipeClick=false;e.preventDefault();e.stopImmediatePropagation();return}
+ const card=e.target.closest('[data-student-card]');
+ if(!card)document.querySelectorAll?.('[data-student-card]').forEach(el=>{if(el.dataset.side!=='none')setStudentCardSide(el,'none')});
+},true);
+document.addEventListener('keydown',e=>{const card=e.target.closest('[data-student-card]');if(!card)return;if(e.key==='Escape')setStudentCardSide(card,'none');else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();if(e.key==='ArrowRight'&&card.dataset.studentPay){setStudentCardSide(card,'none');openStudentPayment(card.dataset.studentPay)}else setStudentCardSide(card,e.key==='ArrowRight'?'pay':'belt')}});
+function openStudentPayment(id){
+ if(busy||!isManager()||!(Date.parse(dash.academy.trial_until)>Date.now()||Date.parse(dash.academy.paid_until)>Date.now()))return;
+ const due=dash.dues?.find(x=>x.id===id&&x.status==='pending');if(!due)return;
+ const student=dash.crm_students.find(x=>x.id===due.student_id);
+ const previous=document.querySelector('.student-pay-sheet');if(previous)return;
+ const sheet=document.createElement('dialog');sheet.className='student-pay-sheet';sheet.setAttribute('aria-labelledby','quick-pay-title');
+ sheet.innerHTML='<div class="student-sheet-head"><h2 id="quick-pay-title">Registrar pago</h2><button type="button" data-close-sheet aria-label="Cerrar">×</button></div><p>'+esc(student?.name||'Alumno')+' · '+esc(due.concept||fmtDay(due.due_on,{month:'long',year:'numeric'}))+'</p><form><label class="student-amount-label">Monto recibido (CLP)<input class="student-sheet-amount" type="number" name="amount" inputmode="numeric" min="1" max="'+Number(due.amount)+'" step="1" value="'+Number(due.amount)+'" required></label><small>Saldo pendiente: '+clp(due.amount)+'</small><fieldset><legend>Medio de pago recibido</legend><label><input type="radio" name="method" value="cash" required> Efectivo</label><label><input type="radio" name="method" value="transfer" required> Transferencia</label></fieldset><p role="alert" class="student-sheet-error"></p><button type="submit" class="ui-primary">Confirmar pago</button></form>';
+ app.append(sheet);sheet.showModal();let saving=false;
+ const close=()=>{if(!saving)sheet.close()};sheet.querySelector('[data-close-sheet]').onclick=close;
+ sheet.addEventListener('cancel',e=>{if(saving)e.preventDefault()});sheet.addEventListener('close',()=>sheet.remove(),{once:true});

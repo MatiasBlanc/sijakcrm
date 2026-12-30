@@ -1,0 +1,164 @@
+const assistantTopics={
+ schedule:'clase clases agenda horarios horario hora entrenar entrenamiento cuando proxima hay hoy dias',
+ reserve:'reservar reserva inscribir inscribirme probar prueba asistir cupos asistir anotarme',
+ price:'valor valores precios precio planes plan mensualidad cuesta costo arancel cuesta cuanto',
+ contact:'ubicacion contacto direccion donde telefono whatsapp hablar llegar queda',
+ debt:'deben deuda deudas vencidas vencidos atrasados morosos morosidad cobrar pendientes',
+ receipt:'efectivo transferencia recibida recibido abono abonar registrar pagaron deposito depositaron',
+ card:'tarjetas tarjeta mercadopago recurrente automatico suscripcion',
+ absence:'ausencia ausencias asistencia faltaron faltas ausentes inactivos'
+};
+const tokensForAsk=x=>new Set(x.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu,'').split(/[^a-z0-9]+/).filter(Boolean));
+function assistantIntent(q,internal){
+ const words=tokensForAsk(q);
+ let best='help',score=0;
+ for(const key of internal?['card','receipt','absence','debt','schedule','price']:['reserve','contact','price','schedule']){
+  const vocab=tokensForAsk(assistantTopics[key]);
+  const hits=[...words].filter(w=>vocab.has(w)).length;
+  if(hits>score){best=key;score=hits}
+ }
+ return best
+}
+function assistantReply(q,v,internal,manager=false,now=Date.now(),interpretation=null){
+ if(!internal&&/edad|años|niñ|infantil|prueba gratis/i.test(q)&&v.description)return {text:/edad|años|infantil|adolescente|adulto|niñ|prueba gratuita/i.test(v.description)?v.description:'La academia todavía no publicó esa información. Puedes consultarla en «Hablar con una persona».',actions:[['ask-next','Ver horarios disponibles','Horarios']]};
+ if(!internal&&/sedes?|ubicaci[oó]n|direcci[oó]n/i.test(q)&&v.locations?.length)return {text:[v.address,...v.locations.map(l=>[l.name,l.address,l.city,l.schedule].filter(Boolean).join(' · '))].filter(Boolean).join('\n'),actions:[]};
+ const intent=interpretation?.intent||assistantIntent(q,internal),period=interpretation?.period||((tokensForAsk(q).has("hoy"))?"today":"any");
+ const answer=(text,actions=[])=>({text,actions});
+ const classes=(internal?v.crm_classes:v.classes)||[];
+ const upcoming=classes.filter(c=>Date.parse(c.starts_at)>now).sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at));
+ if(intent==='schedule'||intent==='reserve'){
+  const list=upcoming.filter(c=>internal||Number(c.available)>0).filter(c=>period==='today'?uiDay(c.starts_at)===uiDay(now):period==='tomorrow'?uiDay(c.starts_at)===shiftDay(uiDay(now),1):period==='week'?Date.parse(c.starts_at)<now+7*86400000:true).slice(0,4);
+  return answer(list.length?list.map(c=>c.name+' · '+fmtDay(uiDay(c.starts_at),{weekday:'short',day:'numeric',month:'short'})+' · '+agendaTime(c.starts_at)+(internal?'':' · '+c.available+' cupos')).join('\n'):'No encontré horarios disponibles para esa consulta.',internal?[['Agenda','Ver agenda']]:list.map(c=>['reserve','Solicitar '+c.name+' · '+fmtDay(uiDay(c.starts_at),{weekday:'short',day:'numeric',month:'short'})+' · '+agendaTime(c.starts_at),c.id]))
+ }
+ if(!internal&&intent==='contact')return answer([v.address,v.city,v.contact].filter(Boolean).join(' · ')||'La academia aún no publicó datos de contacto.');
+ if(intent==='price'){
+  const plans=(internal?v.crm_plans:v.plans)||[];
+  return answer(plans.filter(p=>p.active!==false).map(p=>p.name+' · '+clp(p.price)+' al mes').join('\n')||'No hay planes disponibles.')
+ }
+ if(internal&&intent==='absence'){
+  const missed=new Map(),recent=new Map(classes.filter(c=>Date.parse(c.starts_at)<=now&&Date.parse(c.starts_at)>=now-14*86400000).map(c=>[c.id,c]));
+  for(const b of v.crm_bookings)if(b.attendance_status==='absent'&&recent.has(b.class_id))missed.set(b.student_id,(missed.get(b.student_id)||0)+1);
+  return answer('Con dos o más ausencias registradas en los últimos 14 días',v.crm_students.filter(s=>missed.get(s.id)>=2).slice(0,10).map(s=>['student-detail',s.name+' · '+missed.get(s.id)+' faltas',s.id]))
+ }
+ if(internal&&manager&&intent==='card')return answer(merchantBillingEnabled&&v.connected?'Revisa los planes para crear un enlace de cobro recurrente. El alumno debe autorizarlo.':'Los cobros con tarjeta de esta academia aún no están conectados.',merchantBillingEnabled&&v.connected?[['finance-plans','Ver planes y cobros']]:[]);
+ if(internal&&manager&&['debt','receipt'].includes(intent)){
+  if(!Array.isArray(v.dues))return answer('No se pudieron consultar las cuotas. Vuelve a intentarlo.');
+  let rows=v.dues.filter(d=>d.status==='pending'&&(intent==='receipt'||d.due_on<uiDay(now))).sort((a,b)=>a.due_on.localeCompare(b.due_on));
+  const names=new Map(v.crm_students.map(s=>[s.id,s.name]));
+  if(intent==='receipt'){
+   const amountMatch=q.match(/(?:\$\s*)?(\d{1,3}(?:[.,]\d{3})+|\d{4,9})\s*(?:CLP|pesos)?/i),amount=amountMatch?Number(amountMatch[1].replace(/[.,]/g,'')):null;
+   const words=tokensForAsk(q),named=v.crm_students.filter(s=>[...tokensForAsk(s.name)].some(w=>w.length>=3&&words.has(w)));
+   if(named.length)rows=rows.filter(d=>named.some(s=>s.id===d.student_id));
+   if(amount!==null){const exact=rows.filter(d=>Number(d.amount)===amount);if(exact.length)rows=exact;else if(!named.length)return answer('No encontré una cuota por '+clp(amount)+'. Indica el nombre del alumno para revisar un abono.');}
+   if(amount!==null||named.length)return answer(rows.length?'Encontré '+rows.length+' posible(s) cuota(s). Revisa el comprobante o el efectivo antes de confirmar; SIJAK no ha verificado el ingreso bancario.':'No encontré cuotas pendientes para esos datos.',rows.slice(0,8).map(d=>['quick-student-pay',(names.get(d.student_id)||'Alumno')+' · '+d.due_on+' · '+clp(d.amount),d.id]));
+  }
+  return answer(rows.length?rows.length+' cuotas '+(intent==='receipt'?'pendientes':'vencidas')+' · '+clp(rows.reduce((n,d)=>n+Number(d.amount),0))+'\n'+(rows.length>8?'Primeras 8 por vencimiento. ':'')+'Selecciona la cuota para revisar el pago.':'No hay cuotas para esa consulta.',rows.slice(0,8).map(d=>['quick-student-pay',(names.get(d.student_id)||'Alumno')+' · '+d.due_on+' · '+clp(d.amount),d.id]))
+ }
+ return answer(internal?'Puedo consultar clases, planes y ausencias.'+(manager?' También puedes preguntar por cuotas vencidas, efectivo, transferencias o tarjetas.':''):'Puedo ayudarte con horarios, reservas, precios y contacto.')
+}
+let publicAssistantData=null;
+const askEntry=()=>!productFlags.assistant?'':'<button type="button" class="ask-entry" data-ask>'+navIcon('M4 4h16v12H9l-5 4z M8 9h8 M8 12h4')+' Preguntar a SIJAK</button>';
+document.addEventListener('click',event=>{
+ const trigger=event.target.closest('[data-ask]');if(!trigger||!productFlags.assistant)return;
+ const internal=!trigger.closest('.public-portal'),v=internal?dash:publicAssistantData;
+ if(!v||internal&&(!me||academy!==v.academy.id))return;
+ const manager=internal&&isManager();
+ const modal=document.createElement('dialog');modal.className='ask-modal';modal.setAttribute('aria-label','Asistente SIJAK');
+ modal.innerHTML='<header><strong>Asistente SIJAK</strong><button type="button" aria-label="Cerrar">×</button></header><div class="ask-log" role="log"></div><div class="ask-options"></div><form><input required maxlength="180" aria-label="Pregunta" placeholder="Escribe tu pregunta" autocomplete="off"><button aria-label="Enviar">↑</button></form>';
+ app.append(modal);const log=modal.querySelector('.ask-log'),field=modal.querySelector('input');
+ const line=(text,mine=false)=>{const p=document.createElement('p');p.textContent=text;if(mine)p.className='mine';log.append(p)};
+ let thinking=false,previous="help";
+ const ask=async q=>{
+  if(!q.trim()||thinking)return;
+  if(internal&&(dash!==v||!me||academy!==v.academy.id)){modal.close();return}
+  line(q,true);field.value='';
+  thinking=true;const send=modal.querySelector('form button');send.disabled=true;const pending=document.createElement('p');pending.textContent='Consultando…';log.append(pending);
+  let interpretation=null;
+  const command=manager?localCommand(q):'';
+  if(command){
+   pending.remove();thinking=false;send.disabled=false;
+   if(command==='cash'){
+    try{const result=await api('operations',{action:'summary',academy_id:academy});
+    if(!modal.open||dash!==v)return;
+    const total=Object.values(result.manual).reduce((sum,n)=>sum+Number(n),0)+Number(result.card);
+    line('Caja de hoy · Ingresos '+clp(total)+' · Gastos '+clp(result.cost)+' · Resultado '+clp(total-result.cost))}
+    catch{line('No pude leer la caja. Intenta de nuevo.')}return
+   }
+   const add=(label,fn)=>{const btn=document.createElement('button');btn.type='button';btn.textContent=label;btn.onclick=()=>{if(!me||dash!==v||!isManager())return;modal.close();fn()};log.append(btn)};
+   if(command==='reschedule'){
+    const list=v.crm_classes.filter(c=>Date.parse(c.starts_at)>Date.now()).sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at));
+    line('Elige la sesión que quieres cambiar.');for(const c of list.slice(0,6))add(c.name+' · '+date(c.starts_at),()=>uiOpen('edit-class',c.id));
+    add('Ver toda la agenda',()=>uiGo('Agenda'));return
+   }
+   line('Revisa el borrador antes de usarlo.');add(command==='notice'?'Editar mensaje':'Revisar datos',()=>actionDraft(command,q));return
+  }
+  try{const scope=internal?{academy_id:academy}:{slug:location.pathname.split('/')[2]};const result=await api('assistant',{...scope,question:q,previous},false);if(result.engine==='ai'){interpretation=result;previous=result.intent}}catch{}finally{thinking=false;send.disabled=false;pending.remove()}
+  if(!modal.open||internal&&(dash!==v||!me||academy!==v.academy.id))return;
+  const reply=assistantReply(q,v,internal,manager,Date.now(),interpretation);line(reply.text);
+  for(const [key,label,id] of reply.actions){
+   const b=document.createElement('button');b.type='button';b.textContent=label;log.append(b);
+   b.onclick=()=>{if(key==='ask-next'){ask(id);return}modal.close();if(key==='reserve'){const select=app.querySelector('#reservar select');if(select){select.value=id;select.focus();select.scrollIntoView({block:'center'})}return}
+    if(dash!==v||!me||academy!==v.academy.id)return;
+    if(key==='Agenda')uiGo(key);else if(key==='quick-student-pay')openStudentPayment(id);else uiOpen(key,id)}
+  }
+  log.scrollTop=log.scrollHeight
+ };
+ line(internal?'¿Qué quieres revisar de la academia?':'¿En qué puedo ayudarte?');
+ if(manager){const imp=document.createElement('button');imp.type='button';imp.className='community-link';imp.textContent='Importar archivo';imp.onclick=()=>{modal.close();universalImport()};modal.querySelector('form').after(imp)}
+ if(!internal){const human=document.createElement('a');human.href='/alumno?chat='+encodeURIComponent(location.pathname.split('/')[2]);human.textContent='Hablar con una persona';human.style.color='#1c361b';modal.querySelector('form').after(human)}
+ const hint=document.createElement('small');hint.textContent='No escribas contraseñas, números de tarjeta ni datos personales.';modal.querySelector('header').after(hint);
+ for(const q of internal?['Próximas clases','Ausencias',...(manager?['Cuotas vencidas','Registrar transferencia','Tarjetas','Caja de hoy','Crear examen','Cambiar horario']:[])]:['Horarios','Reservar','Precios','Contacto',...(v.description?['Edades']:[])]){
+  const b=document.createElement('button');b.type='button';b.textContent=q;b.onclick=()=>ask(q);modal.querySelector('.ask-options').append(b)
+ }
+ modal.querySelector('header button').onclick=()=>modal.close();modal.onclose=()=>modal.remove();
+ modal.querySelector('form').onsubmit=e=>{e.preventDefault();e.stopPropagation();ask(field.value)};modal.showModal()
+});
+const askStyle=document.createElement('style');askStyle.textContent=`
+.ask-entry{width:100%;display:flex;gap:10px;align-items:center;justify-content:center;background:#121512;color:white;min-height:50px;margin:12px 0;border-radius:14px}
+.ask-entry svg{color:#c6ff00}.ask-modal{width:min(100%,520px);max-width:100%;margin:auto auto 0;padding:18px;border:0;border-radius:22px 22px 0 0;background:#f6f7f0;color:#141612}
+.ask-modal[open]{display:flex;flex-direction:column;gap:12px;height:min(680px,88dvh)}.ask-modal::backdrop{background:#10131066}
+.ask-modal header,.ask-modal form{position:static;display:flex;align-items:center;justify-content:space-between;gap:8px}.ask-modal input{min-width:0;flex:1;font-size:16px}.ask-modal button{min-height:46px;padding:10px 14px}.ask-modal header button,.ask-options button,.ask-log button{background:white;color:#151712;border:1px solid #d5d8ce}.ask-log{overflow:auto;flex:1}.ask-log p{white-space:pre-line;overflow-wrap:anywhere;padding:12px;background:white;border-radius:14px;margin:8px 15% 8px 0}.ask-log .mine{background:#20231e;color:white;margin:8px 0 8px 15%}.ask-options{display:flex;flex-wrap:wrap;gap:6px}.ask-log button{width:100%;text-align:left;margin:3px 0}
+`;document.head.append(askStyle);
+
+
+const navigationCleanupStyles=document.createElement('style');navigationCleanupStyles.textContent=`
+body.signed-in .heading-actions{display:flex;align-items:center;gap:10px;flex:none}
+body.signed-in .context-tool{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:#fff;color:#111312;border:1px solid #d5d7ce;border-radius:10px;min-height:44px;padding:8px 12px;text-decoration:none;white-space:normal;font-size:14px;font-weight:650}
+body.signed-in .context-tool svg{width:19px;height:19px;flex:none}
+body.signed-in .context-tool:focus-visible{outline:2px solid #151712;outline-offset:2px}
+body.signed-in .setup-tool{width:100%;margin-bottom:16px}
+body.signed-in .finance-report-row .finance-report-icon{display:grid;place-items:center;width:30px;height:30px;flex:none;color:#444940}
+body.signed-in .finance-report-row .finance-report-icon svg{width:21px;height:21px}
+body.signed-in .more-menu{gap:22px}
+body.signed-in .more-menu .more-group{border-top:0;padding-top:0}
+body.signed-in .more-menu .more-group h2{font-size:14px;color:#62665e;font-weight:650;margin:0 0 9px;letter-spacing:0}
+body.signed-in .more-menu .more-row{min-height:58px;padding:10px 12px;gap:10px;background:#fff;border:1px solid #dedfd7;border-radius:0}
+body.signed-in .more-menu .more-row+.more-row{border-top:0}
+body.signed-in .more-menu .more-row:first-of-type{border-radius:12px 12px 0 0}
+body.signed-in .more-menu .more-row:last-of-type{border-radius:0 0 12px 12px}
+body.signed-in .more-menu .more-row:only-of-type{border-radius:12px}
+body.signed-in .more-menu .more-icon{width:32px;height:32px}
+body.signed-in .more-menu .more-row-label small{font-size:12px;font-weight:450;color:#62665e;line-height:1.35}
+body.signed-in .more-menu .more-note{font-size:12px;color:#62665e;text-align:right;max-width:30%;overflow-wrap:anywhere}
+body.signed-in .more-menu .more-chevron{margin-left:2px}
+body.signed-in .more-menu .more-row:hover:not(:disabled){background:#f2f4ea}
+@media(max-width:720px){body.signed-in .ui-add-menu .ui-add-options{max-height:calc(100dvh - 185px - env(safe-area-inset-bottom,0px));overflow:auto}}
+body.signed-in .home-assistant{background:#c6ff00;border-color:#c6ff00;min-height:48px;font-size:15px}
+body.signed-in .student-view-toggle{touch-action:none;min-height:50px;gap:8px;text-align:left}
+.student-view-toggle span{display:flex;align-items:center}.student-view-toggle strong{font-size:15px;line-height:1.1}
+.student-table-scroll{overflow-x:auto;max-width:100%;touch-action:pan-x pan-y;background:#fff;border:1px solid #d5d7ce;border-radius:10px}
+.student-table{border-collapse:collapse;min-width:100%;width:max-content;text-align:left;font-size:14px}.student-table th,.student-table td{padding:12px;border-bottom:1px solid #e3e4dc;max-width:240px;overflow-wrap:anywhere}.student-table th{background:#f0f1e9;font-size:12px;color:#53584d}.student-table td:first-child,.student-table th:first-child{position:sticky;left:0;background:#fff;box-shadow:1px 0 #e3e4dc}.student-table td button{border:1px solid #d5d7ce;border-radius:8px;background:#f7f7f2;color:#111213;font-weight:650;font-size:15px;padding:8px 12px;text-align:left;min-height:44px;max-width:100%;overflow-wrap:anywhere}.student-export{display:flex;gap:20px;margin-top:12px}.student-export button{min-height:44px}
+.account-view{display:grid;gap:24px;max-width:640px}.account-profile h2{font-size:27px;line-height:1.15;margin:4px 0 18px}.account-view .more-info div{display:block;padding:12px 0}.account-view .more-info dt{font-size:14px;margin-bottom:6px;color:#52564e}.account-view .more-info dd{font-size:18px;font-weight:550;text-align:left;overflow-wrap:anywhere;margin:0}.account-view .ui-primary,.account-view .more-logout{width:100%;min-height:54px;font-size:17px;margin:12px 0 0}.account-view .ui-row{min-height:60px;font-size:17px}
+.staff-chat{max-width:720px;margin:auto}.staff-chat .chat-list{display:grid;gap:0}.staff-chat .chat-list button{background:#fff;border:0;border-bottom:1px solid #dedfd7;border-radius:0;text-align:left;padding:14px;min-height:72px}.staff-chat .chat-log{max-height:55dvh;overflow:auto}.staff-chat .chat-compose{display:flex;gap:8px}.staff-chat .chat-compose input{min-width:0;flex:1}.staff-chat .chat-compose button{min-height:48px}
+a[href]{text-decoration:none}
+#app a[href]:not([class]),#account a[href]:not([class]){display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:9px 14px;border:1px solid #d5d7ce;border-radius:10px;background:#fff;color:#111213;font-size:14px;font-weight:650;text-align:center;line-height:1.35;max-width:100%;overflow-wrap:anywhere}
+#app .directory-result h2 a{display:flex;justify-content:space-between;font-size:22px;text-align:left}
+#app .community-auth,#app .detail-inline:has(>a){display:flex;flex-wrap:wrap;gap:8px}
+#app .community-auth a,#app .detail-inline>a{flex:1 1 120px}
+body.signed-in .ui-section-heading{flex-wrap:wrap}
+body.signed-in .student-view-toggle{min-height:44px}
+body.signed-in .home-empty{margin-top:20px}
+body.signed-in .home-empty p{font-size:14px;margin:8px 0}
+@media(max-width:360px){body.signed-in .more-menu .more-row{gap:8px}body.signed-in .more-menu .more-note{max-width:27%;font-size:11px}}
+`;document.head.append(navigationCleanupStyles);
+

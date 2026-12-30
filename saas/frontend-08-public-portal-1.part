@@ -1,0 +1,158 @@
+let portalState=null;
+const portalSlug=a=>String(a.name||'academia').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,45)+'-'+String(a.id).slice(0,8);
+const portalPath=slug=>'/a/'+encodeURIComponent(slug);
+async function loadPortal(){const current=academy;const result=await api('portal/manage',{academy_id:current,action:'list'});if(academy===current&&morePage==='portal'){portalState={...result,academy:current};render()}}
+function branchRow(v={}){
+ const fields=[['name','Nombre de la sede',100],['city','Ciudad o comuna',100],['address','Dirección',200],['schedule','Horarios (opcional)',160]];
+ return '<fieldset class="location-row" style="min-width:0;border:0;padding:12px 0">'+fields.map(([key,title,max])=>'<label>'+title+'<input data-branch-field="'+key+'" maxlength="'+max+'" '+(key==='schedule'?'':'required minlength="'+(key==='city'?1:2)+'"')+' value="'+esc(v[key]||'')+'"></label>').join('')+'<button type="button" class="secondary" data-drop-branch>Quitar sede</button></fieldset>'
+}
+function coverImage(src){
+ return logoSrc(src)?'<img loading="lazy" alt="Foto de la academia" style="width:100%;max-height:240px;object-fit:cover;border-radius:16px" src="'+esc(src)+'">':''
+}
+function branchFields(p){
+ return '<details style="grid-column:1/-1"><summary style="padding:14px 0;cursor:pointer">Sedes, foto y promoción</summary><div data-locations>'+(p.locations||[]).map(branchRow).join('')+'</div><button type="button" class="secondary" data-add-branch>+ Agregar sede</button><p>Los horarios de cada sede son informativos. Las reservas usan la agenda de la academia.</p><label>Foto pública<input type="file" data-cover accept="image/png,image/jpeg,image/webp"></label><input type="hidden" name="cover" value="'+esc(logoSrc(p.cover))+'"><div data-preview>'+coverImage(p.cover)+'</div><button class="secondary" type="button" data-clear-cover>Quitar foto</button><span role="status" data-cover-status></span>'+editInput('Promoción (opcional)','promotion',p.promotion||'','text','maxlength="140"')+editInput('Mostrar hasta','promotion_until',p.promotion_until||'','date','')+'</details>'
+}
+document.addEventListener('click',e=>{
+ const btn=e.target.closest?.('[data-add-branch],[data-drop-branch],[data-clear-cover]');
+ if(!btn)return;
+ const f=btn.form,list=f.querySelector('[data-locations]');
+ if(btn.hasAttribute('data-drop-branch'))btn.closest('.location-row').remove();
+ else if(btn.hasAttribute('data-clear-cover')){
+ if(f.dataset.coverBusy)return;
+ f.elements.cover.value=f.querySelector('[data-cover]').value=f.querySelector('[data-preview]').innerHTML=f.querySelector('[data-cover-status]').textContent='';
+ }else if(list.children.length<10){
+ list.insertAdjacentHTML('beforeend',branchRow());list.lastElementChild.querySelector('input').focus();
+ }else f.querySelector('[data-cover-status]').textContent='Puedes publicar hasta 10 sedes adicionales.';
+});
+document.addEventListener('change',async e=>{
+ const input=e.target;if(!input.matches?.('[data-cover]')||!input.files?.length)return;
+ const f=input.form,status=f.querySelector('[data-cover-status]');
+ input.disabled=true;f.dataset.coverBusy='1';status.textContent='Preparando foto…';
+ try{
+ const src=await normalizeLogo(input.files[0]);f.elements.cover.value=src;f.querySelector('[data-preview]').innerHTML=coverImage(src);status.textContent='Foto lista para guardar.';
+ }catch(err){status.textContent=err.message}
+ finally{input.value='';input.disabled=false;delete f.dataset.coverBusy}
+});
+function branchSummary(a,compact=false){
+ const locations=a.locations||[],promo=a.promotion?'<p><strong>Promoción · '+esc(a.promotion)+'</strong></p>':'';
+ if(compact)return promo+(locations.length?'<p>Otras sedes · '+esc([...new Set(locations.map(l=>l.city))].join(', '))+'</p>':'');
+ return coverImage(a.cover)+promo+(locations.length?'<h2>Otras sedes</h2>'+locations.map(l=>'<section><strong>'+esc(l.name)+' · '+esc(l.city)+'</strong>'+addressLink({...l,country:a.country})+'<p>'+esc(l.schedule||'')+'</p></section>').join(''):'')
+}
+function portalManagerView(a){
+ if(!isManager())return uiEmpty('Solo administradores pueden gestionar la página.');
+ if(portalState?.academy!==a.id)return '<p class="muted">Cargando página de alumnos…</p><button class="secondary" data-ui="portal-reload">Actualizar</button>';
+ const p=portalState.profile||{},slug=p.slug||portalSlug(a),requests=portalState.requests||[];
+ const settings=form('portal/manage','<input type="hidden" name="action" value="save">'+editInput('Enlace de la academia','slug',slug,'text','required minlength="3" maxlength="60" pattern="[a-z0-9][a-z0-9-]{2,59}"')+'<label>Descripción<textarea name="description" maxlength="1000" rows="4">'+esc(p.description||'')+'</textarea></label>'+editInput('Dirección pública (opcional)','address',p.address||'','text','maxlength="200"')+editInput('WhatsApp público con código de país (opcional)','whatsapp',p.whatsapp||'','tel','maxlength="24" placeholder="+56 9 1234 5678"')+branchFields(p)+editInput('Contacto público (opcional)','contact',p.contact||'','text','maxlength="254"')+'<label class="portal-check"><input type="checkbox" name="show_prices" '+(p.show_prices?'checked':'')+'> Mostrar precios de planes</label><label class="portal-check"><input type="checkbox" name="published" '+(p.published?'checked':'')+'> Publicar mi página y horarios</label>','Guardar cambios');
+ return '<div class="portal-admin">'+(p.published?'<a class="portal-share" href="'+portalPath(slug)+'" target="_blank" rel="noopener">Abrir mi página pública '+navIcon('M7 17 17 7 M7 7h10v10')+'</a>':'<p class="muted">Tu página es privada hasta que decidas publicarla.</p>')+'<section class="ui-form">'+settings+'</section><h2 class="ui-section-title">Solicitudes de clase ('+requests.length+')</h2>'+ (requests.length?requests.map(r=>'<article class="portal-request"><strong>'+esc(r.name)+'</strong><small>'+esc(r.email)+(r.phone?' · '+esc(r.phone):'')+'</small><p>'+esc(r.class_name)+' · '+esc(fmtDay(uiDay(r.starts_at),{weekday:'short',day:'numeric',month:'short'}))+' · '+esc(localTime(r.starts_at))+'</p><div class="portal-request-actions"><button type="button" class="secondary" data-ui="portal-reject" data-id="'+esc(r.id)+'">Rechazar</button><button type="button" class="ui-primary" data-ui="portal-accept" data-id="'+esc(r.id)+'">Confirmar</button></div></article>').join(''):uiEmpty('Sin solicitudes pendientes'))+'</div>';
+}
+function portalPage(v,slug){
+ const classes=v.classes||[],plans=v.plans||[],available=classes.filter(x=>Number(x.available)>0);
+ const options=available.map(c=>'<option value="'+esc(c.id)+'">'+esc(fmtDay(uiDay(c.starts_at),{weekday:'short',day:'numeric',month:'short'})+' · '+localTime(c.starts_at)+' · '+c.name)+'</option>').join('');
+ return '<div class="public-portal"><section class="portal-hero">'+(logoSrc(v.logo_data)?'<img src="'+esc(v.logo_data)+'" alt="">':'<span class="portal-mark"><img src="'+moreLogos.membership+'" alt=""></span>')+'<h1>'+esc(v.name)+'</h1><p>'+esc((v.disciplines||[]).join(' · '))+'</p><small>'+esc([v.city,v.country].filter(Boolean).join(', '))+'</small>'+(available.length?'<a class="portal-cta" href="#reservar">Solicitar una clase</a>':'')+'</section>'+
+ ratingInfo(v)+branchSummary(v)+contactLinks(v,slug)+askEntry()+'<div class="detail-inline"><a href="/alumno">Ya soy alumno</a>'+(productFlags.discovery?'<a href="/descubrir">Explorar academias</a>':'')+'</div>'+
+ (v.description?'<section><h2>Sobre la academia</h2><p>'+esc(v.description)+'</p></section>':'')+
+ '<section><h2>Próximas clases</h2>'+ (classes.length?'<div class="portal-class-list">'+classes.map(c=>'<div class="portal-class"><span class="portal-date"><strong>'+Number(uiDay(c.starts_at).slice(-2))+'</strong><small>'+esc(fmtDay(uiDay(c.starts_at),{month:'short'}))+'</small></span><span><strong>'+esc(c.name)+'</strong><small>'+esc(fmtDay(uiDay(c.starts_at),{weekday:'long'})+' · '+localTime(c.starts_at))+'</small></span><small>'+ (Number(c.available)>0?esc(c.available+' cupos'):'Sin cupos')+'</small></div>').join('')+'</div>':'<p class="muted">No hay clases próximas publicadas.</p>')+'</section>'+
+ (plans.length?'<section><h2>Planes</h2><div class="portal-class-list">'+plans.map(p=>'<div class="portal-class"><strong>'+esc(p.name)+'</strong><span>'+clp(p.price)+' / mes</span></div>').join('')+'</div></section>':'')+
+ (available.length?'<section id="reservar"><h2>Solicitar una clase</h2><p>La academia confirmará tu solicitud. No se realizará ningún cobro.</p>'+form('portal/public','<input type="hidden" name="slug" value="'+esc(slug)+'"><label>Clase<select name="class_id" required><option value="">Selecciona un horario</option>'+options+'</select></label>'+editInput('Nombre y apellido','name','','text','required minlength="2" maxlength="120" autocomplete="name"')+editInput('Correo electrónico','email','','email','required maxlength="254" autocomplete="email"')+editInput('Teléfono (opcional)','phone','','tel','maxlength="30" autocomplete="tel"')+'<label class="portal-check"><input type="checkbox" name="consent" required> Acepto compartir mis datos con la academia para gestionar esta solicitud.</label>','Enviar solicitud')+'</section>':'')+
+ (v.address||v.contact?'<section><h2>Información de contacto</h2>'+addressLink(v)+(v.contact?'<p>'+esc(v.contact)+'</p>':'')+'</section>':'')+'</div>';
+}
+async function publicPortal(slug){
+ document.body.classList.remove('signed-in','auth-page');document.body.classList.add('portal-page');$('#account').innerHTML='';
+ try{const v=await api('portal/public?slug='+encodeURIComponent(slug),undefined,false);publicAssistantData=v;app.innerHTML=portalPage(v,slug);if(location.hash==='#reservar')$('#reservar')?.scrollIntoView()}catch(e){app.innerHTML='<div class="public-portal"><h1>Página no disponible</h1><p>'+esc(e.message)+'</p><a href="/">Ir a SIJAK</a></div>'}
+}
+function waLink(number,name){
+ const n=String(number||'');
+ if(!/^[1-9][0-9]{7,14}$/.test(n))return '';
+ return '<a class="community-link" target="_blank" rel="noopener noreferrer" href="https://wa.me/'+n+'?text='+encodeURIComponent('Hola, vi '+name+' en SIJAK. Me gustaría saber cómo tomar una clase de prueba.')+'">WhatsApp ↗</a>'
+}
+function contactLinks(a,slug){
+ return '<div class="community-actions">'+(productFlags.chat?'<a class="community-link" href="/alumno?chat='+encodeURIComponent(slug)+'">Hablar con la academia</a>':'')+waLink(a.whatsapp,a.name)+'</div>'
+}
+const ratingInfo=a=>productFlags.reviews&&a.votes?'<span class="community-rating">★ '+esc(a.rating)+' de 5 · '+Number(a.votes)+' '+(a.votes===1?'valoración':'valoraciones')+'</span>':'';
+function academyResult(a){
+ const path='/a/'+encodeURIComponent(a.slug);
+ return '<article class="directory-result"><div class="directory-location">'+esc([a.city,a.country].filter(Boolean).join(', '))+'</div><h2><a href="'+path+'">'+esc(a.name)+' <span aria-hidden="true">↗</span></a></h2><p>'+esc((a.disciplines||[]).join(' · '))+'</p>'+ratingInfo(a)+branchSummary(a,true)+(a.description?'<p class="muted">'+esc(a.description)+'</p>':'')+addressLink(a)+(a.price!=null?'<strong>Desde '+clp(a.price)+' al mes</strong>':'')+(a.next?'<div>Próximo cupo · '+esc(date(a.next))+'</div>':'')+'<a class="portal-cta" href="'+path+(a.next?'#reservar':'')+'">'+(a.next?'Elegir una clase':'Ver academia')+'</a>'+contactLinks(a,a.slug)+'</article>'
+}
+async function discovery(){
+ document.body.classList.remove('signed-in','auth-page');document.body.classList.add('portal-page');$('#account').innerHTML='<a href="/alumno">Mi portal</a>';
+ app.innerHTML='<div class="public-portal directory"><h1>Encuentra tu academia</h1><form id="discover-search"><label>Ciudad o comuna<input type="search" name="city" list="places" autocomplete="address-level2" placeholder="Ej. Coquimbo" maxlength="80"></label><datalist id="places"></datalist><label>Disciplina<select name="sport"><option value="">Todas las disciplinas</option></select></label><label>Academia<input type="search" name="q" placeholder="Nombre (opcional)" maxlength="80"></label><div class="community-actions"><button class="portal-cta">Buscar</button><button type="reset" class="community-link">Limpiar</button></div></form><section id="discover-results" aria-live="polite"></section><a href="/">Acceso de instructores</a></div>';
+ const f=$('#discover-search'),results=$('#discover-results'),init=new URLSearchParams(location.search);
+ let seq=0,timer,first=true;
+ for(const k of ['city','q'])f.elements[k].value=init.get(k)||'';
+ async function update(page=0){
+  clearTimeout(timer);const id=++seq,params=new URLSearchParams(new FormData(f));if(first&&init.get('sport'))params.set('sport',init.get('sport'));if(page)params.set('page',page);
+  results.textContent='Buscando…';
+  try{
+   const v=await api('directory?'+params,undefined,false);if(id!==seq)return;
+   first=false;history.replaceState(null,'','/descubrir?'+params);
+   $('#places').innerHTML=(v.cities||[]).map(c=>'<option value="'+esc(c)+'"></option>').join('');
+   f.elements.sport.innerHTML='<option value="">Todas las disciplinas</option>'+(v.sports||[]).map(d=>'<option '+(params.get('sport')===d?'selected':'')+'>'+esc(d)+'</option>').join('');
+   results.innerHTML=(v.items.slice(0,12).map(academyResult).join('')||'<p>No encontramos academias. Prueba otra ciudad o elimina un filtro.</p>')+'<div class="community-actions">'+(page?'<button class="community-link" data-page-back>Anterior</button>':'')+(v.items.length>12?'<button class="community-link" data-page-next>Siguiente</button>':'')+'</div>';
+   for(const b of results.querySelectorAll('button'))b.onclick=()=>{update(page+(b.hasAttribute('data-page-next')?1:-1));results.scrollIntoView()};
+  }catch(e){if(id===seq)results.textContent='No se pudo cargar el directorio. Vuelve a buscar.'}
+ }
+ f.onsubmit=e=>{e.preventDefault();update()};f.onreset=()=>setTimeout(()=>update(),0);
+ f.oninput=()=>{clearTimeout(timer);seq++;timer=setTimeout(()=>update(),350)};
+ await update(Math.min(1000,Math.max(0,parseInt(init.get('page'),10)||0)))
+}
+const leadSteps={new:'Interesado',contacted:'Contactado',trial:'Prueba reservada',attended:'Asistió',joined:'Inscrito',closed:'Cerrado'};
+const stepOptions=stage=>Object.entries(leadSteps).map(([k,v])=>'<option value="'+k+'" '+(k===stage?'selected':'')+'>'+v+'</option>').join('');
+function transferReview(raw,d){
+ const lines=raw.trim().split(/\r?\n/);
+ if(lines.length>200||raw.length>40000)throw Error('Revisa hasta 200 movimientos a la vez.');
+ const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+ const names=new Map(d.crm_students.map(s=>[s.id,s.name])),byAmount=new Map(),seen=new Map(),claims=new Map();
+ for(const x of d.dues||[]){
+ if(x.status!=='pending'||!names.has(x.student_id))continue;
+ const amount=Number(x.amount);if(!byAmount.has(amount))byAmount.set(amount,[]);byAmount.get(amount).push(x)
+ }
+ const rows=lines.map(line=>{
+ const cells=line.split(/[;\t]/).map(x=>x.trim()),[name,value,ref]=cells;
+ if(cells.length!==3||!norm(name)||!ref||!/^\$?\s*(?:\d{1,9}|\d{1,3}(?:\.\d{3}){1,2})$/.test(value))return {name,error:'Formato inválido'};
+ const amount=Number(value.replace(/\D/g,'')),key=ref.toLowerCase();
+ seen.set(key,(seen.get(key)||0)+1);
+ const matches=(byAmount.get(amount)||[]).filter(x=>norm(names.get(x.student_id))===norm(name));
+ const id=matches.length===1?matches[0].id:null;
+ if(id)claims.set(id,(claims.get(id)||0)+1);
+ return {name,amount,key,id,ref,error:matches.length>1?'Varias cuotas posibles':!matches.length?'Sin coincidencia exacta':''}
+ });
+ for(const row of rows)if(seen.get(row.key)>1||claims.get(row.id)>1){row.error='Referencia o cuota repetida';row.id=null}
+ return rows
+}
+function legacyReviewTransfers(){
+ const d=dash,aid=academy,el=communityDialog('Revisar transferencias'),p=el.querySelector('.community-content');
+ p.innerHTML='<p>Copia desde Excel tres columnas sin encabezados. Usa el nombre del alumno, el monto y la referencia del banco.</p><textarea rows="5" maxlength="40000" aria-label="Movimientos" placeholder="Ana Pérez;30000;TR123"></textarea><button class="submit">Buscar coincidencias</button><p>Comparación local. Verifica el abono en tu banco y revisa el historial antes de confirmar. Se bloquean referencias repetidas de esta importación y de otras ya confirmadas aquí.</p><div data-rows></div>';
+ const box=p.querySelector('textarea'),out=p.querySelector('[data-rows]'),go=p.querySelector('button');
+ box.oninput=()=>out.replaceChildren();
+ go.onclick=()=>{
+ try{
+ if(dash!==d||academy!==aid||!isManager())return el.close();
+ const rows=transferReview(box.value,d);
+ out.innerHTML='<form>'+rows.map(row=>'<label class="portal-check">'+(row.id?'<input type="checkbox" name="pay" value="'+esc(row.id)+'">':'')+esc([row.name,row.amount?clp(row.amount):'',row.ref,row.error||'Revisar'].filter(Boolean).join(' · '))+'</label>').join('')+'<button class="submit" disabled>Selecciona pagos</button><p role="alert"></p></form>';
+ const f=out.querySelector('form'),btn=f.querySelector('button');
+ const selected=()=>{const ids=new Set(new FormData(f).getAll('pay'));return rows.filter(r=>r.id&&ids.has(r.id))};
+ const summary=items=>items.length+' pagos · '+clp(items.reduce((t,x)=>t+x.amount,0));
+ f.onchange=()=>{const items=selected();btn.disabled=!items.length;btn.textContent='Registrar '+summary(items)};
+ f.onsubmit=async e=>{
+ e.preventDefault();e.stopPropagation();const items=selected();
+ if(!items.length||btn.disabled||!me||!isManager()||dash!==d||academy!==aid||!confirm('¿Confirmas que recibiste '+summary(items)+' por transferencia?'))return;
+ btn.disabled=go.disabled=box.disabled=true;
+ try{const checked=await Promise.all(items.map(async x=>({id:x.id,student:d.dues.find(r=>r.id===x.id).student_id,amount:x.amount,key:Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(aid+'|'+x.key))),b=>b.toString(16).padStart(2,'0')).join('')})));
+ await api('match-transfers',{academy_id:aid,items:checked});el.close();await refresh();msg('Transferencias registradas.',true)}
+ catch(x){f.querySelector('p').textContent=x.message+' Actualiza la página y verifica el historial antes de repetir.'}
+ }
+ }catch(x){out.textContent=x.message}
+ }
+}
+function chileInstant(local){
+ let t=Date.parse(local+'Z');
+ if(!Number.isFinite(t))throw Error('Revisa la fecha y la hora.');
+ for(let i=0;i<3;i++)t+=Date.parse(local+'Z')-Date.parse(eventLocalValue(t)+'Z');
+ if(eventLocalValue(t)!==local||t<=Date.now())throw Error('Elige una hora futura válida en Chile.');
+ return new Date(t).toISOString()
+}
+function launchAcademy(){
+ if(!me||!isManager())return;
+ const a=dash.academy,aid=a.id,el=communityDialog('Tu academia en línea'),body=el.querySelector('.community-content');
+ const val=(label,name,value='',type='text',attrs='')=>editInput(label,name,value,type,attrs);
+ const steps=[

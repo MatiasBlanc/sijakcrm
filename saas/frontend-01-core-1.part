@@ -1,0 +1,123 @@
+const $=s=>document.querySelector(s),app=$("#app"),status=$("#status");
+document.title="SIJAK · Tu academia";
+// Reuse the first-paint splash after authentication and on bootstrap retry.
+// Product scope: existing modules remain available for a future release.
+const productFlags={discovery:false,reviews:false,chat:false,assistant:false,referrals:false,cash:false,activity:false,portalProgress:false};
+const hiddenDetails={ 'cash-report':'cash','cash-expense':'cash','activity-report':'activity','chat-inbox':'chat' };
+const tabLabel=name=>({Inicio:'Hoy',Agenda:'Clases',Finanzas:'Cobros'}[name]||name);
+const startupSplashMarkup=app.innerHTML;
+function showStartupSplash(){if(startupSplashMarkup.includes('class="sijak-splash"'))app.innerHTML=startupSplashMarkup}
+
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+const clpFormat=new Intl.NumberFormat("es-CL",{style:"currency",currency:"CLP"});
+const clp=n=>clpFormat.format(n||0);
+const date=x=>x?new Date(x).toLocaleString("es-CL",{dateStyle:"medium",timeStyle:"short",timeZone:"America/Santiago"}):"—";
+let studentMode=false,studentSigned=false;
+let me=null,academy=null,dash=null,tab="Inicio",authMode="login",authView="login",busy=false,googleEnabled=false;
+let registerName="",registerEmail="",verifiedEmail="",selectedRole="",requestOpen=false,resendSeconds=0,resendInterval=null,activeAuthForm=null,newInviteCode="";
+const authStyle=document.createElement("style");
+authStyle.textContent=`
+body.auth-page{min-height:100svh;display:flex;flex-direction:column;background:#f7f7f2;color:#0e0f10}
+body.auth-page header{background:#fff;color:#0e0f10;border-bottom:1px solid #d5d6ce;padding:5px 20px;min-height:56px}
+body.auth-page header .brand{font-size:25px}
+body.auth-page main{width:100%;max-width:none;min-height:calc(100svh - 56px);margin:0;padding:16px 20px;display:flex;flex:1;flex-direction:column;justify-content:space-between}
+body.auth-page #app{width:100%;max-width:460px;flex:1;display:flex;flex-direction:column;margin:0 auto}
+body.auth-page #status{width:100%;max-width:460px;margin:0 auto 8px}
+body.auth-page .foot,body.auth-page .auth-aside{display:none}
+body.auth-page .auth-layout{width:100%;max-width:none;min-height:100%;margin:0;display:flex;flex:1;flex-direction:column;justify-content:space-between;border:0;border-radius:0;background:transparent;overflow:visible}
+body.auth-page .auth-layout .auth{width:100%;max-width:none;margin:0;padding:0;background:transparent;display:flex;flex:1;flex-direction:column;justify-content:center}
+body.auth-page .auth h1{font-size:clamp(27px,7vw,32px);letter-spacing:-.045em;margin:0 0 6px}
+body.auth-page .auth p{font-size:14px;line-height:1.4;margin:0 0 14px}
+body.auth-page .auth form{display:grid;gap:12px;margin-top:8px}
+body.auth-page .auth label{display:block;font-size:14px;font-weight:650;margin:0}
+body.auth-page .auth input{display:block;width:100%;min-height:52px;margin-top:5px;padding:12px;font:inherit;font-size:16px;background:#fff;border:1px solid #a7aaa1;border-radius:10px}
+body.auth-page .auth input:focus-visible{outline:none;border-color:#111827;box-shadow:0 0 0 3px rgba(17,24,39,.16)}
+body.auth-page .auth input[aria-invalid=true]{border-color:#a92727}
+body.auth-page .auth button,body.auth-page .auth a.btn{min-height:52px;padding:12px 16px;border-radius:10px;font-size:16px}
+body.auth-page .auth .submit{width:100%;min-height:52px;margin-top:2px}
+body.auth-page .auth button:disabled{background:#e5e7eb!important;color:#4b5563!important;opacity:1;cursor:not-allowed}
+body.auth-page .auth .password-row{position:relative}
+body.auth-page .auth .password-row input{padding-right:100px}
+body.auth-page .auth .password-row button{position:absolute;right:4px;bottom:4px;min-width:84px;min-height:48px;padding:8px;background:transparent;color:#0e0f10;font-size:14px}
+body.auth-page .auth .switch{margin:14px 0 0;padding:12px 0 0;border-top:1px solid #d5d6ce;justify-content:center;flex-wrap:wrap;font-size:14px}
+body.auth-page .auth .switch button{min-height:48px;padding:8px 12px;border:1px solid #d5d7ce;background:#fff;font-size:15px;font-weight:750;color:#0e0f10}
+.auth-progress{display:flex;align-items:center;gap:10px;margin-bottom:18px;font-size:13px;font-weight:650;color:#595e62}
+.auth-progress-track{height:5px;flex:1;border-radius:8px;background:#e5e7eb;overflow:hidden}
+.auth-progress-track span{display:block;height:100%;border-radius:inherit;background:#c6ff00}
+.auth-back{align-self:flex-start;min-height:48px!important;padding:8px 12px!important;border:1px solid #d5d7ce!important;background:#fff!important;font-size:14px!important}
+.auth-choice{width:100%;min-height:82px!important;padding:14px!important;display:grid!important;gap:4px;text-align:left;background:#fff!important;border:1px solid #d5d6ce!important;color:#0e0f10!important}
+.auth-choice strong{font-size:16px}.auth-choice small{font-size:13px;color:#595e62;font-weight:450}
+.auth-choice[aria-pressed=true]{border-color:#111827!important;box-shadow:0 0 0 2px rgba(17,24,39,.14)}
+.auth-options{display:grid;gap:10px;margin-top:12px}
+.auth-inline-link{display:block;text-align:right;margin-top:-4px;font-size:14px;font-weight:650}
+.auth-helper{font-size:12px!important;margin:10px 0!important}
+.auth-password-hint{font-size:12px!important;margin:4px 0!important}
+.auth-divider{margin:12px 0!important}
+.auth-password-icon{width:18px;height:18px;vertical-align:-4px;margin-right:5px}
+.auth-code-wrap{position:relative}
+.auth-code{position:relative;z-index:1;background:transparent!important;letter-spacing:.52em!important;text-align:center;padding-left:1.05em!important;font-size:22px!important;font-variant-numeric:tabular-nums}
+.auth-code-cells{position:absolute;inset:6px 0;display:grid;grid-template-columns:repeat(6,1fr);gap:7px;padding:0 10px;pointer-events:none}
+.auth-code-cells span{border:1px solid #d5d6ce;border-radius:8px;background:#fff}
+.auth-field-error{display:block;margin:5px 0 0;color:#a92727;font-size:13px;line-height:1.35}
+.auth-reset-link{display:block;align-self:flex-end;min-height:44px!important;padding:10px 14px!important;margin-top:0;border:1px solid #d5d7ce!important;border-radius:10px;background:#fff!important;color:#0e0f10!important;text-align:center;font-size:14px;font-weight:650;text-decoration:none}
+.auth-switches{display:grid;gap:7px;margin-top:8px}
+.auth-switches button{min-height:48px!important;background:#fff!important;color:#0e0f10!important;border:1px solid #d5d7ce!important;border-radius:10px;font-size:14px!important}
+@media(max-height:700px){.auth-progress{margin-bottom:10px}.auth-options{gap:8px}.auth-choice{min-height:72px!important;padding:10px!important}body.auth-page .auth form{gap:9px}body.auth-page .auth .switch{margin-top:9px;padding-top:8px}}
+@media(max-height:600px){.auth-password-hint{display:none}.auth-progress{margin-bottom:4px}body.auth-page .auth h1{margin-bottom:2px}body.auth-page .auth form{gap:5px}body.auth-page .auth .switch{margin-top:4px;padding-top:4px}}
+.class-repeat-toggle{grid-column:1/-1;display:flex!important;align-items:center;gap:10px;padding:12px;border:1px solid var(--border);border-radius:10px;background:#fff}
+.class-repeat-toggle input{width:20px!important;height:20px;min-height:20px!important;margin:0!important;accent-color:#c6ff00;flex:none}
+.class-repeat-options{grid-column:1/-1;width:100%;padding:12px;border:1px solid var(--border);border-radius:10px}
+.class-repeat-options legend{padding:0 5px;font-size:14px;font-weight:700}
+.class-repeat-options p{font-size:12px;margin:0 0 10px}
+.class-weekdays{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.class-weekdays label{display:flex!important;align-items:center;justify-content:center;gap:5px;padding:9px 5px;border:1px solid var(--border);border-radius:8px;background:#fff;font-size:13px!important}
+.class-weekdays input{width:16px!important;height:16px;min-height:16px!important;margin:0!important;accent-color:#c6ff00}
+@media(min-width:721px){body.auth-page main{max-width:none}body.auth-page .auth-layout{max-width:460px}}
+`;
+document.head.append(authStyle);
+let testBillingEnabled=false;let refreshing;// Login/bootstrap must not leave the interface locked indefinitely on a weak connection.
+async function authFetch(path,options){
+ if(path!=="login"&&!path.startsWith("bootstrap"))return fetch("/api/"+path,options);
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),path==="login"?20000:30000);
+ try{
+  const response=await fetch("/api/"+path,{...options,signal:controller.signal});
+  // Read the complete body before clearing the deadline (slow links can stall after headers).
+  const body=await response.text();
+  return {ok:response.ok,status:response.status,json:async()=>JSON.parse(body)};
+ }catch(error){throw Object.assign(new Error(controller.signal.aborted?"La conexión tardó demasiado. Intenta nuevamente.":"No pudimos conectar con SIJAK. Revisa tu internet e inténtalo nuevamente."),{network:true})}
+ finally{clearTimeout(timer)}
+}
+async function api(path,body,retry=true){const r=await authFetch(path,{method:body?"POST":"GET",headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined});if(r.status===401&&retry&&!/^(login|register|auth\/refresh|membership\/test)/.test(path)){try{refreshing ||= api("auth/refresh",{},false).finally(()=>{refreshing=null});await refreshing;return api(path,body,false)}catch{}}const x=await r.json().catch(()=>({error:"Servidor no disponible"}));if(!r.ok)throw Object.assign(new Error(x.error||"Solicitud fallida"),{code:r.status});return x}
+function msg(s,ok=false){status.className=ok?"notice good":"error";status.textContent=s}
+const opts=(rows,label)=>rows.map(x=>'<option value="'+esc(x.id)+'">'+esc(label(x))+'</option>').join("");
+const input=(label,name,type="text",other="")=>'<label>'+label+'<input name="'+name+'" type="'+type+'" required '+other+'></label>';
+const select=(label,name,options)=>'<label>'+label+'<select name="'+name+'" required><option value="">Selecciona</option>'+options+'</select></label>';
+const form=(name,content,button)=>'<form data-form="'+name+'"><div class="fields">'+content+'<button class="submit">'+button+'</button></div></form>';
+const weekdayOptions=[["Lun",1],["Mar",2],["Mié",3],["Jue",4],["Vie",5],["Sáb",6],["Dom",0]];
+function weeklyOccurrences(startValue,endValue,weekdays){
+ const start=new Date(startValue),end=new Date(endValue+"T23:59:59");
+ if(!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime())||end<start)throw Error("La fecha final debe ser igual o posterior a la primera clase.");
+ if(end-start>366*86400000)throw Error("El horario semanal puede repetirse hasta por un año.");
+ const selected=new Set(weekdays.map(Number));
+ if(!selected.size||[...selected].some(day=>!Number.isInteger(day)||day<0||day>6))throw Error("Selecciona al menos un día de la semana.");
+ const cursor=new Date(start);cursor.setHours(0,0,0,0);const last=new Date(end);last.setHours(0,0,0,0);const occurrences=[];
+ while(cursor<=last){if(selected.has(cursor.getDay())){const occurrence=new Date(cursor);occurrence.setHours(start.getHours(),start.getMinutes(),0,0);if(occurrence>=start)occurrences.push(occurrence.toISOString());if(occurrences.length>100)throw Error("El horario supera el máximo de 100 clases. Reduce los días o el rango de fechas.")}cursor.setDate(cursor.getDate()+1)}
+ if(!occurrences.length)throw Error("No hay clases en esas fechas. Revisa los días seleccionados.");
+ return occurrences
+}
+const table=(labels,rows)=>!rows.length?'<p class="muted">Sin registros</p>':'<div class="table-wrap"><table><thead><tr>'+labels.map(l=>'<th>'+l+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>'+(rows.length?"":"<p class=muted>Sin registros todavía.</p>");
+const card=(title,content)=>'<section class=card><h2>'+title+'</h2>'+content+'</section>';
+const choices=(labels)=>labels.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join("");
+const authInput=(label,name,type="text",attrs="")=>'<label>'+label+'<input name="'+name+'" type="'+type+'" '+attrs+'></label>';
+function authShell(content){document.body.classList.add("auth-page");document.body.classList.remove("signed-in");return '<div class="auth-layout"><section class="auth">'+content+'</section></div>'}
+const passwordRequirements=[["length","Al menos 8 caracteres",p=>Array.from(p).length>=8&&p.length<=128]];
+const passwordChecklist=()=>'<ul class="password-rules" id="password-rules" aria-label="Requisitos de contraseña">'+passwordRequirements.map(([id,label])=>'<li data-rule="'+id+'"><span class="rule-icon" aria-hidden="true">○</span><span>'+label+'</span><span class="sr-only rule-state"> (pendiente)</span></li>').join("")+'</ul>';
+function validateRegistration(f){
+ const password=f.elements.password,confirmation=f.elements.confirm_password,value=password.value,repeat=confirmation?.value||"";
+ let valid=true;for(const [id,,check] of passwordRequirements){const ok=check(value),item=f.querySelector('[data-rule="'+id+'"]');valid=valid&&ok;if(item){item.classList.toggle("met",ok);item.querySelector(".rule-icon").textContent=ok?"✓":"○";item.querySelector(".rule-state").textContent=ok?" (cumplido)":" (pendiente)"}}
+ const match=!confirmation||Boolean(repeat)&&value===repeat,feedback=f.querySelector("#password-match");
+ if(feedback){feedback.textContent=repeat?(match?"Las contraseñas coinciden.":"Las contraseñas no coinciden."):"Repite la misma contraseña.";feedback.className="password-match"+(repeat?(match?" met":" mismatch"):"")}
+ if(confirmation)confirmation.setAttribute("aria-invalid",String(Boolean(repeat)&&!match));
+ const submit=f.querySelector("button.submit");if(submit)submit.disabled=busy||!valid||!match;
+ return valid&&match
+}

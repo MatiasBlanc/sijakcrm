@@ -1,0 +1,40 @@
+ sheet.querySelector('form').addEventListener('submit',async e=>{e.preventDefault();if(saving||busy)return;const data=new FormData(e.target),method=data.get('method'),amount=Number(data.get('amount'));if(!['cash','transfer'].includes(method)||!Number.isInteger(amount)||amount<1||amount>Number(due.amount))return;saving=true;busy=true;const submit=e.target.querySelector('[type=submit]');submit.disabled=true;try{await api('dues',{academy_id:academy,id,action:'pay',method,amount,expected_amount:Number(due.amount)});saving=false;sheet.close();await refresh();msg(amount<Number(due.amount)?'Abono registrado.':'Pago registrado.',true)}catch(err){sheet.querySelector('.student-sheet-error').textContent=err.message;submit.disabled=false}finally{saving=false;busy=false}});
+}
+const beltCss='<style>.belt-mark{display:inline-block;flex:none;width:23px;height:10px;border:1px solid #94958b;border-radius:2px;vertical-align:middle;margin-right:8px}.belt-row{display:flex;align-items:center;gap:10px;min-height:60px;background:none;border:0;border-bottom:1px solid #d8d9d1;width:100%;text-align:left;padding:10px 0;color:inherit}.belt-row>span:nth-child(2){flex:1;min-width:0}.belt-row strong,.belt-row small{display:block}.belt-row small{color:#656663;font-size:13px;margin-top:4px}.belt-row svg{flex:none;width:20px;height:20px}.belt-editor textarea{min-height:180px;width:100%;font-size:16px;line-height:1.45;padding:12px;resize:vertical}.belt-editor .muted{font-size:14px}</style>';
+const graduationRole=()=>me.memberships.find(x=>x.academies.id===dash.academy.id)?.role;
+const studentGraduations=(a,s,canGrade)=>beltCss+'<h2 class="ui-section-title">Cinturones y grados</h2>'+ (academyDisciplines(a).map(d=>{const rank=s.belt_grades?.[d]||'';return '<'+(canGrade?'button type="button" data-ui="grade-edit" data-id="'+esc(s.id)+'" data-discipline="'+esc(d)+'"':'div')+' class="belt-row"><span>'+beltMark(rank)+'</span><span><strong>'+esc(d)+'</strong><small>'+esc(rank||'Sin graduación asignada')+'</small></span>'+(canGrade?navIcon('M9 18l6-6-6-6'):'')+'</'+(canGrade?'button':'div')+'>'}).join('')||'<p class="muted">Configura las disciplinas de tu academia.</p>');
+const importHeader=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/[^a-z0-9]+/g,' ').trim();
+function parseStudentImport(raw,today=uiDay(Date.now())){
+ const input=String(raw||'').replace(/^\uFEFF/,'').trim();if(!input||input.length>150000)throw new Error('Pega los datos o elige un CSV de hasta 200 alumnos.');
+ const first=input.split(/\r?\n/)[0],sep=first.includes('\t')?'\t':first.includes(';')?';':',';
+ let rows=[],row=[],field='',quoted=false,closed=false;
+ const pushField=()=>{row.push(field.trim());field='';closed=false};
+ const pushRow=()=>{pushField();if(row.some(Boolean))rows.push(row);row=[]};
+ for(let i=0;i<input.length;i++){const c=input[i];if(quoted){if(c==='"'){if(input[i+1]==='"'){field+='"';i++}else{quoted=false;closed=true}}else field+=c;continue}if(c===sep){pushField();continue}if(c==='\r'||c==='\n'){if(c==='\r'&&input[i+1]==='\n')i++;pushRow();continue}if(c==='"'&&!field.trim()&&!closed){quoted=true;continue}if(closed&&!/\s/.test(c))throw new Error('Revisa las comillas del archivo.');if(!closed)field+=c}
+ if(quoted)throw new Error('Hay una celda con comillas sin cerrar.');pushRow();
+ const headers=(rows.shift()||[]).map(importHeader),find=names=>headers.findIndex(h=>names.includes(h));
+ const nameIdx=find(['nombre y apellido','nombre completo','nombre','nombres','name','full name']),lastIdx=find(['apellido','apellidos','last name']),emailIdx=find(['correo','correo electronico','email','e mail','mail']),phoneIdx=find(['telefono','celular','phone','whatsapp']),birthIdx=find(['fecha de nacimiento','fecha nacimiento','nacimiento','birth date','birthdate']);
+ if(nameIdx<0||emailIdx<0)throw new Error('La primera fila debe incluir Nombre y apellido y Correo.');
+ if(!rows.length||rows.length>200)throw new Error('Importa entre 1 y 200 alumnos por vez.');
+ const students=[],errors=[];
+ rows.forEach((r,i)=>{const at=j=>j<0?'':String(r[j]||'').trim(),name=[at(nameIdx),at(lastIdx)].filter(Boolean).join(' '),email=at(emailIdx).toLowerCase(),phone=at(phoneIdx);let birth_date=at(birthIdx),m=birth_date.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/);if(m)birth_date=m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');
+  const dateOk=!birth_date||(/^\d{4}-\d{2}-\d{2}$/.test(birth_date)&&birth_date<=today&&birth_date.slice(0,4)!=='0000'&&studentAge(birth_date,today)!==null);
+  if(name.length<2||name.length>120||email.length>254||!/^\S+@[^@\s]+\.[^@\s]+$/.test(email)||email.split('@').length!==2||phone.length>30||!dateOk){errors.push('Fila '+(i+2)+': revisa nombre, correo, teléfono o fecha de nacimiento.');return}
+  students.push({name,email,phone,birth_date:birth_date||null})
+ });
+ return {students,errors};
+}
+let importDraft='',importPreview=null;
+function updateFinanceAssignment(f,target){
+ const item=f.elements.item_choice,monthly=item.value.startsWith('plan:'),due=f.elements.due_on,boxes=[...f.querySelectorAll('[name=student_ids]')],all=f.querySelector('[data-assign-all]');
+ due.min=monthly?due.dataset.monthlyMin:'';due.max=monthly?due.dataset.monthlyMax:'';f.querySelector('[data-assignment-date-label]').textContent=monthly?'Primer vencimiento':'Vencimiento';
+ boxes.forEach(x=>{x.disabled=monthly&&x.dataset.monthlyEligible!=='yes';if(x.disabled)x.checked=false;x.closest('label').style.display=x.disabled?'none':''});
+ const visible=boxes.filter(x=>!x.disabled);
+ if(target===all){const checked=all.checked;visible.forEach((x,i)=>x.checked=checked&&i<200)}
+ const n=visible.filter(x=>x.checked).length;all.checked=visible.length>0&&n===visible.length;all.indeterminate=n>0&&n<visible.length;
+ f.querySelector('[data-assign-all-row]').style.display=visible.length?'':'none';f.querySelector('[data-assign-all-label]').textContent=visible.length>200?'Seleccionar primeros 200':'Seleccionar todos';
+ const empty=f.querySelector('[data-assignment-empty]');empty.hidden=visible.length>0;empty.textContent=monthly?'No hay alumnos disponibles sin plan.':'Añade alumnos primero.';
+ f.querySelector('[data-assign-summary]').textContent=n+' seleccionados';f.querySelector('button.submit').disabled=!item.value||n<1||n>200;
+}
+function bulkPaySummary(f){const boxes=[...f.querySelectorAll('[name="due_ids"]')],selected=boxes.filter(x=>x.checked),total=selected.reduce((n,x)=>n+Number(x.dataset.amount||0),0),all=f.querySelector('[data-bulk-all]');if(all){all.checked=boxes.length>0&&selected.length===boxes.length;all.indeterminate=selected.length>0&&selected.length<boxes.length}const summary=f.querySelector('[data-bulk-summary]'),button=f.querySelector('button.submit');if(summary)summary.textContent=selected.length+' seleccionadas · '+clp(total);if(button){button.disabled=!selected.length||selected.length>200;button.textContent=selected.length?'Registrar '+selected.length+' pago'+(selected.length===1?'':'s'):'Registrar pagos'}}
+// Classes without a stored end time get a two-hour attendance window.

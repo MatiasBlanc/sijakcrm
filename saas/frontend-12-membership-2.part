@@ -1,0 +1,14 @@
+ if(morePage==="account"){const p=me.profile||{};return '<section class="account-view"><div class="account-profile"><h2>'+esc(p.full_name||"Datos personales")+'</h2>'+infoList([['Función',p.occupation],['Teléfono',p.phone],['Correo electrónico',me.email]])+uiButton('Editar datos personales','edit-profile')+'</div>'+(p.can_change_credentials===false?'':'<div class="ui-group">'+uiRow("Cambiar correo electrónico","","","edit-email")+uiRow("Cambiar contraseña","","","edit-password")+'</div>')+'<button type="button" class="secondary more-logout" data-action="logout">Cerrar sesión</button></section>';}
+
+ return moreMenu(d,paid)
+}
+const moreHeading=()=>'<div class="more-heading"><button class="more-back" type="button" aria-label="Volver" data-action="more-back">'+navIcon("M15 18l-6-6 6-6")+'</button><h1>'+moreItems[morePage].title+'</h1></div>';
+
+
+// Mobile-first operational workspace; billing authorization remains server-side.
+const STUDENT_PAGE_SIZE=30;
+let studentPage=0,studentView="list",viewGesture=null;
+let uiDetail=null,studentSearch='',agendaMode='Semana',agendaDay='',financeMonth='',sessionView='Lista';
+const monthShift=(m,n)=>{const d=new Date(m+'-01T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+n);return d.toISOString().slice(0,7)};
+const uiButton=(label,key,id='')=>'<button type="button" class="ui-primary" data-ui="'+key+'" data-id="'+esc(id)+'">'+label+'</button>';
+const dayFormat=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit'});

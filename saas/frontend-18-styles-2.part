@@ -1,0 +1,151 @@
+body.signed-in .student-pagination button{min-height:48px;padding:8px 12px;background:var(--off-white,#f7f7f2);border:1px solid #d8d9d1;color:#111213;border-radius:8px;font-size:14px}
+body.signed-in .student-pagination button:disabled{background:#e5e7eb;color:#4b5563;opacity:1}
+body.signed-in .student-pagination span{font-size:14px;color:#4b5563;font-variant-numeric:tabular-nums}
+body.signed-in .student-swipe{position:relative;overflow:hidden;border:0;border-bottom:1px solid #d8d9d1;border-radius:0;background:var(--off-white,#f7f7f2);isolation:isolate;width:100%}
+body.signed-in .student-swipe-front{position:relative;display:flex;align-items:stretch;width:100%;background:var(--off-white,#f7f7f2);min-height:68px;transition:transform .18s ease-out;touch-action:pan-y pinch-zoom;z-index:2;transform:translateX(var(--swipe-x,0px));user-select:none;-webkit-user-select:none}
+body.signed-in .student-swipe.dragging .student-swipe-front{transition:none}
+body.signed-in .student-belt-stripe{display:flex;flex-direction:column;flex:0 0 5px;border-right:1px solid #d8d9d1;overflow:hidden;margin:10px 0}
+body.signed-in .student-belt-stripe .belt-mark{display:block;flex:1;width:5px;min-height:8px;margin:0;border:0;border-radius:0}
+body.signed-in .student-card-main{flex-direction:row;justify-content:flex-start;text-align:left;color:#111213;border:0;border-radius:0;min-width:0;padding:0;gap:0;box-shadow:none}
+body.signed-in .student-card-copy{display:flex;flex:1;min-width:0;flex-direction:column;justify-content:center;align-items:flex-start;padding:12px 10px;gap:3px}
+body.signed-in .student-card-main strong{font-size:18px;line-height:1.2;letter-spacing:-.025em;overflow-wrap:anywhere;font-weight:650}
+body.signed-in .student-card-main small{font-size:14px;font-weight:400;color:#555a50;line-height:1.35;overflow-wrap:anywhere}
+body.signed-in .student-card-main>svg{align-self:center;width:17px;height:17px;flex:none;color:#555a50}
+body.signed-in .student-card-main:focus-visible{outline:2px solid #111213;outline-offset:-3px}
+body.signed-in .student-swipe [hidden]{display:none!important}
+body.signed-in .student-swipe-pay,body.signed-in .student-swipe-belt{position:absolute;top:0;bottom:0;display:flex;align-items:center;overflow:hidden}
+body.signed-in .student-swipe-pay{left:0;width:40%;background:#c6ff00;color:#111213;justify-content:center;text-align:center}
+body.signed-in .student-swipe-belt{right:0;width:60%;background:#ebede5;padding:10px 16px}
+body.signed-in .student-swipe[data-side=pay]{--swipe-x:40%}
+body.signed-in .student-swipe[data-side=belt]{--swipe-x:-60%}
+body.signed-in .student-swipe-hint{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:13px;font-weight:650;padding:9px}
+body.signed-in .student-swipe-hint svg{width:20px;height:20px}
+body.signed-in .student-belt-text{display:grid;gap:5px;font-size:13px;line-height:1.3;overflow-wrap:anywhere;max-height:100%;overflow:auto}
+body.signed-in .student-belt-text strong,body.signed-in .student-belt-text small{display:block}
+body.signed-in .student-belt-text small{color:#555a50}
+.import-review-row{padding:12px 0;border-bottom:1px solid #d8d9d1;overflow-wrap:anywhere}.import-review-row label{margin:6px 0}.import-review-row small{color:#932323}.community-content [data-mapping]{display:grid;gap:8px}.community-content [data-stage] select{max-width:100%;font-size:16px}.community-content [data-history]{margin:8px 0}.launch-guide section[hidden]{display:none!important}.launch-guide .fields{display:grid;grid-template-columns:1fr;gap:12px}.launch-guide button{width:100%;margin-top:10px;min-height:48px}.launch-guide progress{height:8px}.launch-guide h2{font-size:23px}.community-content textarea{width:100%;font-size:16px}.community-content [role=alert]{color:#932323}.ask-options{overflow-x:auto;max-height:112px}
+.student-pay-sheet{position:fixed;inset:auto 0 0;width:min(100%,540px);max-width:100%;max-height:90svh;margin:0 auto;border:0;border-radius:20px 20px 0 0;padding:22px 20px max(22px,env(safe-area-inset-bottom));background:#fff;color:#111213;overflow:auto}
+.student-pay-sheet::backdrop{background:#11121366}.student-sheet-head{display:flex;justify-content:space-between;align-items:center;gap:10px}.student-sheet-head h2{margin:0;font-size:22px}.student-sheet-head button{height:44px;width:44px;background:none;color:#111213;border:0;font-size:25px}.student-sheet-amount{display:block;font-size:32px;margin:12px 0}.student-pay-sheet fieldset{display:grid;gap:6px;padding:0;border:0;margin:16px 0}.student-pay-sheet legend{font-weight:600}.student-pay-sheet label{display:flex;align-items:center;gap:10px;min-height:44px}.student-pay-sheet input[type=radio]{width:20px;height:20px;accent-color:#111213}.student-sheet-error{color:#9c2929;font-size:13px}.student-pay-sheet .ui-primary{width:100%;margin:0}
+@media(prefers-reduced-motion:reduce){body.signed-in .student-swipe-front{transition:none}}
+body.signed-in .session-tabs{display:flex;gap:8px;margin:14px 0 20px}
+body.signed-in .session-tabs button{flex:1;border:1px solid #d8d9d1;background:#fff;color:#111213;border-radius:9px;min-height:44px;padding:8px 16px;font-weight:600}
+body.signed-in .session-tabs button[aria-pressed=true]{background:#111213;color:#fff;border-color:#111213}
+body.signed-in .agenda-page-heading{margin:0;min-height:0}
+body.signed-in .agenda-page-heading h1{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:720px){body.signed-in .agenda-page-heading{height:0}}
+body.signed-in .agenda-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 10px}
+body.signed-in .agenda-period{display:flex;align-items:center;gap:2px;min-width:0}
+body.signed-in .agenda-period strong{font-size:15px;font-weight:650;line-height:1.3;min-width:0;text-align:center}
+body.signed-in .agenda-period button{display:grid;place-items:center;width:36px;min-width:36px;height:44px;padding:0;background:transparent;color:#111213;border:0;box-shadow:none}
+body.signed-in .agenda-period button svg{width:20px;height:20px;stroke-width:2.2}
+body.signed-in .agenda-mode{position:relative;display:flex;align-items:center;margin:0;flex:none}
+body.signed-in .agenda-mode select{appearance:none;-webkit-appearance:none;background:transparent;color:#111213;border:0;box-shadow:none;min-height:44px;width:auto;margin:0;padding:8px 20px 8px 6px;font-size:16px;font-weight:600}
+body.signed-in .agenda-mode svg{position:absolute;right:0;width:14px;height:14px;pointer-events:none}
+body.signed-in .ui-week{margin:0 0 14px}
+body.signed-in .ui-week button{min-height:58px;background:transparent;border:0;box-shadow:none;gap:2px;padding:5px 2px;border-radius:10px}
+body.signed-in .ui-week button small{font-size:13px;font-weight:600}
+body.signed-in .ui-week button>span{font-size:16px}
+body.signed-in .ui-week button.active{background:#111213;color:white}
+body.signed-in .agenda-return{display:flex;justify-content:flex-end;margin:-8px 0 0}
+body.signed-in .agenda-return button{background:#fff;border:1px solid #d5d7ce;border-radius:10px;box-shadow:none;color:#111213;min-height:44px;padding:9px 14px;font-size:14px;font-weight:650;text-decoration:none}
+body.signed-in .agenda-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;margin:2px 0 6px}
+body.signed-in .agenda-period-picker,body.signed-in .agenda-today,body.signed-in .agenda-mode{position:relative;display:flex;align-items:center;justify-content:center;min-height:44px;border:1px solid #d8d9d1;border-radius:9px;background:#fff;color:#111213;margin:0;padding:6px 9px;box-shadow:none;font-size:14px}
+body.signed-in .agenda-period-picker{justify-content:space-between;gap:4px;font-weight:650;min-width:0;cursor:pointer}
+body.signed-in .agenda-period-picker svg{width:14px;height:14px;flex:none}
+body.signed-in .agenda-period-picker input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;padding:0;cursor:pointer}
+body.signed-in .agenda-period-picker input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;cursor:pointer}
+body.signed-in .agenda-period-picker:focus-within{outline:2px solid #111213}
+body.signed-in .agenda-mode{padding:0}
+body.signed-in .agenda-mode select{padding:6px 24px 6px 9px;font-size:14px;min-height:42px}
+body.signed-in .agenda-mode svg{right:7px}
+body.signed-in .agenda-week-nav{display:grid;grid-template-columns:32px minmax(0,1fr) 32px;align-items:center;margin:0 -10px 10px;padding-bottom:8px;border-bottom:1px solid #d8d9d1}
+body.signed-in .agenda-arrow{display:grid;place-items:center;height:60px;min-width:32px;width:100%;background:transparent;border:0;padding:0;box-shadow:none;color:#111213}
+body.signed-in .agenda-arrow svg{width:25px;height:25px;stroke-width:2.3}
+body.signed-in .agenda-week-nav .ui-week{margin:0;min-width:0;gap:1px}
+body.signed-in .agenda-week-nav .ui-week button{min-width:0;padding:5px 0}
+body.signed-in .agenda-other-period{text-align:center;font-size:15px}
+body.signed-in .instructor-line{display:flex;align-items:center;gap:6px;font-size:12px;color:#555a50;font-weight:400;line-height:1.35;margin-top:3px;min-width:0}
+body.signed-in .instructor-line>span:last-child{overflow-wrap:anywhere}
+body.signed-in .instructor-avatars{display:flex;flex:none;padding-left:0}
+body.signed-in .instructor-avatars>span{display:grid;place-items:center;width:23px;height:23px;border-radius:50%;border:1px solid #f5f5ef;background:#25343b;color:#fff;font-size:9px;font-weight:600}
+body.signed-in .instructor-avatars>span+span{margin-left:-5px;background:#dce1d8;color:#252b25}
+body.signed-in .instructor-detail{margin:4px 0 12px;font-size:14px}
+body.signed-in .instructor-picker{border:0;padding:0;margin:16px 0;min-width:0}
+body.signed-in .instructor-picker legend{font-weight:650;margin-bottom:6px}
+body.signed-in .instructor-picker label{display:flex;align-items:center;gap:10px;min-height:48px;margin:0;border-bottom:1px solid #d8d9d1}
+body.signed-in .instructor-picker input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:#a9dd00}
+body.signed-in .agenda-section{margin:14px 0 23px}
+body.signed-in .agenda-section h2{font-size:19px;line-height:1.25;margin:0 0 12px;font-weight:650;letter-spacing:-.02em}
+body.signed-in .agenda-day-list h3,body.signed-in .agenda-day-empty{font-size:14px;font-weight:400;line-height:1.4;color:#555a50;margin:12px 0 4px}
+body.signed-in .agenda-day-list+.agenda-day-list{margin-top:16px}
+body.signed-in .agenda-activity{display:flex;align-items:center;gap:12px;justify-content:flex-start;background:transparent;color:#111213;width:100%;text-align:left;border:0;border-bottom:1px solid #d8d9d1;padding:12px 0;border-radius:0;min-height:64px;margin:0;box-shadow:none}
+body.signed-in .agenda-time{flex:0 0 55px;font-size:19px;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
+body.signed-in .agenda-copy{display:grid;flex:1;min-width:0;gap:2px}
+body.signed-in .agenda-copy strong{font-size:18px;line-height:1.2;font-weight:650;overflow-wrap:anywhere}
+body.signed-in .agenda-copy small{font-size:14px;font-weight:400;color:#555a50;line-height:1.35;overflow-wrap:anywhere}
+body.signed-in .agenda-activity>svg{width:17px;height:17px;flex:none;color:#555a50}
+body.signed-in .agenda-activity:focus-visible{outline:2px solid #111213;outline-offset:-2px}
+body.signed-in .ui-agenda-empty{display:block;background:transparent;border:0;min-height:0;max-width:none;padding:12px 0;text-align:left;margin:18px 0;color:#555a50;font-size:14px}
+body.signed-in .session-summary,body.signed-in .session-previous,body.signed-in .session-notes{background:#fff;border:1px solid #d8d9d1;border-radius:14px;padding:16px;margin:12px 0}
+body.signed-in .session-summary small{display:block;color:#62665e;margin:6px 0 0}
+body.signed-in .session-attendance-row{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fff;border-bottom:1px solid #e0e1d9;padding:12px 10px}
+body.signed-in .session-attendance-row small{display:block;font-size:13px;color:#62665e}
+body.signed-in .session-attendance-row [role=group]{display:flex;gap:6px}
+body.signed-in .session-attendance-row button{height:44px;width:44px;border-radius:7px;border:1px solid #d8d9d1;background:#fff;color:#111213;padding:10px}
+body.signed-in .session-attendance-row button[aria-pressed=true][data-state=present]{background:#25633e;color:white;border-color:#25633e}
+body.signed-in .session-attendance-row button[aria-pressed=true][data-state=absent]{background:#a32d2d;color:white;border-color:#a32d2d}
+body.signed-in .detail-subtitle{color:#555a50;font-size:15px;margin:0 0 12px;line-height:1.4;text-transform:none}
+body.signed-in .student-detail-content .ui-section-title{margin:14px 0 4px}
+body.signed-in .student-detail-content .belt-row{border-radius:0;min-height:60px;padding:8px 0}
+body.signed-in .detail-section{margin:20px 0 0}
+body.signed-in .detail-section h2{font-size:19px;margin:0 0 6px}
+body.signed-in .detail-inline{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px;min-height:44px;color:#555a50}
+body.signed-in .detail-inline strong,body.signed-in .detail-inline small{display:block}
+body.signed-in .detail-inline strong{color:#111213;font-size:16px}
+body.signed-in .detail-inline small{margin-top:3px;font-size:13px}
+body.signed-in .student-balance{display:grid;gap:4px;margin:12px 0 4px}
+body.signed-in .student-balance small{font-size:14px;color:#555a50}
+body.signed-in .student-balance strong{font-size:34px;line-height:1.15;letter-spacing:-.04em}
+body.signed-in .student-balance strong.overdue{color:#a72d24}
+body.signed-in .detail-flat-list .ui-row,body.signed-in .student-detail-content .detail-section>.ui-row{border:0;border-bottom:1px solid #d8d9d1;border-radius:0;background:transparent;box-shadow:none;padding:12px 0;margin:0;min-height:58px}
+body.signed-in .detail-primary,body.signed-in .detail-outline{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;margin:12px 0 8px;border-radius:9px;font-weight:650}
+body.signed-in .detail-outline{background:transparent;border:1px solid #aeb1a7;color:#111213;text-decoration:none;margin:0 0 8px}
+body.signed-in .detail-outline svg{width:20px;height:20px}
+body.signed-in .student-personal-info{margin:0 0 14px}
+body.signed-in .student-personal-info .more-info{margin:0}
+body.signed-in .student-personal-info .more-info>div{padding:10px 0;min-height:44px}
+body.signed-in .student-personal-info .more-info dd{overflow-wrap:anywhere}
+body.signed-in .session-tabs{gap:0;margin:10px 0 12px;border-bottom:1px solid #d8d9d1}
+body.signed-in .session-tabs button{background:transparent;border:0;border-radius:0;border-bottom:2px solid transparent;color:#555a50;box-shadow:none}
+body.signed-in .session-tabs button[aria-pressed=true]{background:transparent;color:#111213;border-color:#111213}
+body.signed-in .session-summary{background:transparent;border:0;border-radius:0;padding:4px 0;margin:12px 0 4px}
+body.signed-in .session-summary>div{display:flex;justify-content:space-between;align-items:center;gap:8px}
+body.signed-in .session-summary small{margin:0;font-size:13px}
+body.signed-in .session-summary progress{display:block;appearance:none;width:100%;height:6px;margin-top:10px;border:0;border-radius:8px;background:#dcdfd5;overflow:hidden;accent-color:#111213}
+body.signed-in .session-summary progress::-webkit-progress-bar{background:#dcdfd5}
+body.signed-in .session-summary progress::-webkit-progress-value{background:#111213}
+body.signed-in .session-mark-all{display:block;margin:0 0 0 auto;min-height:44px}
+body.signed-in .session-attendance-row{background:transparent;padding:0;gap:10px;min-height:64px}
+body.signed-in .session-ranks{align-self:stretch;display:flex;width:5px;flex:none;flex-direction:column;padding:7px 0}
+body.signed-in .session-ranks .belt-mark{width:5px;height:auto;min-height:8px;flex:1;border:0;margin:0;border-radius:2px}
+body.signed-in .session-person{flex:1;min-width:0;overflow-wrap:anywhere;padding:10px 0}
+body.signed-in .session-attendance-row button[data-state=present]{color:#286838}
+body.signed-in .session-attendance-row button[data-state=absent]{color:#a32d2d}
+body.signed-in .session-attendance-row button[aria-pressed=true]{color:#fff}
+body.signed-in .detail-action-row{display:flex;align-items:center;gap:10px;min-height:54px;padding:12px 0;background:transparent;border:0;border-bottom:1px solid #d8d9d1;color:#111213;width:100%;border-radius:0;box-shadow:none;text-align:left}
+body.signed-in .detail-action-row span{flex:1;font-weight:650}
+body.signed-in .detail-action-row svg{width:20px;height:20px}
+body.signed-in .session-previous,body.signed-in .session-notes{background:transparent;border:0;border-radius:0;padding:8px 0;margin:8px 0}
+.student-pay-sheet .student-amount-label{font-size:14px;font-weight:600}
+.student-pay-sheet input.student-sheet-amount{display:block;width:100%;font-size:30px;padding:8px 10px;margin:6px 0;min-height:52px;font-weight:650;border:1px solid #aeb1a7;border-radius:8px}
+body.signed-in .session-previous summary{font-weight:600;min-height:32px;cursor:pointer}
+body.signed-in .session-previous p{margin:8px 0 0;white-space:pre-wrap;color:#62665e}
+body.signed-in .session-notes textarea{width:100%;font-size:16px;line-height:1.5;background:#f5f6ee;border:1px solid #d8d9d1;border-radius:10px;resize:vertical;padding:12px}
+body.signed-in .session-tags{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}
+body.signed-in .session-tags label{position:relative;display:block}
+body.signed-in .session-tags input{position:absolute;opacity:0;width:1px;height:1px}
+body.signed-in .session-tags span{display:flex;align-items:center;min-height:44px;padding:8px 12px;border-radius:22px;border:1px solid #d8d9d1}
+body.signed-in .session-tags input:checked+span{background:#111213;color:white;border-color:#111213}
+body.signed-in .session-tags input:focus-visible+span{outline:2px solid #111213;outline-offset:2px}
+
+

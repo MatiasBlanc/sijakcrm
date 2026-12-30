@@ -1,0 +1,144 @@
+function showReports(){uiOpen('cash-report')}
+function cashReportMarkup(v){
+ const total=Object.values(v.manual||{}).reduce((n,x)=>n+Number(x),0)+Number(v.card||0),cost=Number(v.cost||0),expenses=v.expenses||[];
+ return '<section class="finance-summary"><small>Resultado de hoy</small><strong class="finance-total">'+clp(total-cost)+'</strong><div class="finance-summary-metrics"><span><small>Ingresos</small><strong>'+clp(total)+'</strong></span><span><small>Gastos</small><strong>'+clp(cost)+'</strong></span></div></section><h2 class="ui-section-title">Ingresos por medio</h2>'+infoList([['Efectivo',clp(v.manual?.cash||0)],['Transferencias',clp(v.manual?.transfer||0)],['Tarjetas',clp(v.card||0)],['Otros',clp(v.manual?.other||0)]])+'<div class="ui-section-heading"><h2 class="ui-section-title">Gastos de hoy</h2><button type="button" class="ui-text-link" data-ui="cash-expense">Registrar gasto</button></div>'+(expenses.length?'<div class="ui-group">'+expenses.map(x=>uiRow(x.concept,localTime(x.recorded_at),clp(x.amount),'')).join('')+'</div>':'<p class="muted">Sin gastos registrados.</p>')+(expenses.length===50?'<p class="muted">Se muestran los últimos 50 gastos.</p>':'');
+}
+function activityReportMarkup(d,v,today){
+ const cutoff=shiftDay(today,-29),classes=new Set(d.crm_classes.filter(c=>Date.parse(c.starts_at)<=Date.now()&&uiDay(c.starts_at)>=cutoff).map(c=>c.id)),recent=d.crm_bookings.filter(b=>classes.has(b.class_id)),missed=new Map();
+ for(const b of recent)if(b.attendance_status==='absent')missed.set(b.student_id,(missed.get(b.student_id)||0)+1);
+ const risk=d.crm_students.filter(s=>missed.get(s.id)>=2).sort((a,b)=>missed.get(b.id)-missed.get(a.id)),ac=v.activity||{};
+ return '<h2 class="ui-section-title">Últimos 30 días</h2>'+metricLine([['Alumnos con asistencia',ac.active||0],['Asistencias',recent.filter(b=>b.attendance_status==='present').length]])+infoList([['Retención',ac.previous?Math.round(ac.retained/ac.previous*100)+'%':'Sin datos previos'],['Reservas',String(recent.length)]])+'<h2 class="ui-section-title">Ausencias reiteradas</h2>'+(risk.length?'<div class="ui-group">'+risk.slice(0,30).map(s=>uiRow(s.name,missed.get(s.id)+' ausencias','','student-detail',s.id)).join('')+'</div>':'<p class="muted">No hay alumnos con dos o más ausencias.</p>')+(risk.length>30?'<p class="muted">Se muestran 30 de '+risk.length+' alumnos.</p>':'');
+}
+async function loadOperationsPage(key,d,today){
+ const aid=academy,p=$('#operations-page');if(!p)return;
+ const valid=()=>p.isConnected&&academy===aid&&dash===d&&uiDetail?.key===key;
+ try{const v=await api('operations',{academy_id:aid,action:'summary'});if(valid())p.innerHTML=key==='cash-report'?cashReportMarkup(v):activityReportMarkup(d,v,today)}
+ catch(e){if(valid())p.innerHTML='<p role="alert">'+esc(e.message)+'</p><button type="button" class="ui-primary" data-ui="'+key+'">Reintentar</button>'}
+}
+function mountExpenseForm(p){
+ if(!p)return;
+ const f=p.querySelector('form'),aid=academy;let nonce,previous,saving=false;
+ f.onsubmit=async e=>{e.preventDefault();e.stopPropagation();if(saving||academy!==aid)return;
+ const data=Object.fromEntries(new FormData(f)),k=JSON.stringify(data);if(k!==previous){nonce=crypto.randomUUID();previous=k}
+ if(!confirm('¿Registrar '+clp(data.amount)+' en gastos de hoy?'))return;
+ saving=true;const btn=f.querySelector('button');btn.disabled=true;
+ try{await api('operations',{academy_id:aid,action:'expense',...data,nonce});if(p.isConnected&&academy===aid&&uiDetail?.key==='cash-expense'){uiDetail={key:'cash-report'};render();msg('Gasto registrado.',true)}}
+ catch(x){if(p.isConnected)msg(x.message)}finally{saving=false;btn.disabled=false}
+ };
+}
+function addressLink(a){
+ const t=String(a.address||'').trim();if(!t)return '';
+ if(/^(?:https?:\/\/)?(?:www\.)?(?:instagram\.com|facebook\.com|tiktok\.com|maps\.app\.goo\.gl|maps\.google\.com)\/[\w./@?=%&+-]+$/i.test(t)){
+  return '<a href="https://'+esc(t.replace(/^https?:\/\//i,''))+'" target="_blank" rel="noopener noreferrer">'+esc(t)+' ↗</a>'
+ }
+ if(/^(?:\w+:|www\.|@)|^[^\s]+\.[a-z]{2,}(?:\/|$)/i.test(t))return '<span>'+esc(t)+'</span>';
+ return '<a target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent([t,a.city,a.country].filter(Boolean).join(', '))+'">'+esc(t)+' ↗</a>'
+}
+// Small Open XML workbook with UTF-8 inline strings. Cells are never formulas.
+function excelBook(rows){
+ const enc=new TextEncoder(),parts=[],directory=[];let offset=0;
+ const u16=n=>[n&255,n>>>8&255],u32=n=>[...u16(n),...u16(n>>>16)];
+ const crcTable=Array.from({length:256},(_,n)=>{for(let i=0;i<8;i++)n=(n&1)?0xedb88320^(n>>>1):n>>>1;return n});
+ function file(path,body){
+  const name=enc.encode(path),data=enc.encode(body);let crc=-1;
+  for(const n of data)crc=crcTable[(crc^n)&255]^(crc>>>8);
+  const header=[...u16(20),...u16(0),...u16(0),...u16(0),...u16(33),...u32(~crc),...u32(data.length),...u32(data.length),...u16(name.length),...u16(0)];
+  const local=Uint8Array.from([...u32(0x04034b50),...header,...name]);
+  directory.push(Uint8Array.from([...u32(0x02014b50),...u16(20),...header,...Array(10).fill(0),...u32(offset),...name]));
+  parts.push(local,data);offset+=local.length+data.length
+ }
+ const ns='http://schemas.openxmlformats.org/',rel=ns+'officeDocument/2006/relationships',main=ns+'spreadsheetml/2006/main';
+ file('[Content_Types].xml','<Types xmlns="'+ns+'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>');
+ const link=(kind,target)=>'<Relationships xmlns="'+ns+'package/2006/relationships"><Relationship Id="rId1" Type="'+rel+'/'+kind+'" Target="'+target+'"/></Relationships>';
+ file('_rels/.rels',link('officeDocument','xl/workbook.xml'));
+ file('xl/workbook.xml','<workbook xmlns="'+main+'" xmlns:r="'+rel+'"><sheets><sheet name="Alumnos" sheetId="1" r:id="rId1"/></sheets></workbook>');
+ file('xl/_rels/workbook.xml.rels',link('worksheet','worksheets/sheet1.xml'));
+ const last=String.fromCharCode(64+rows[0].length)+rows.length;
+ file('xl/worksheets/sheet1.xml','<worksheet xmlns="'+main+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="'+rows[0].length+'" width="30" customWidth="1"/></cols><sheetData>'+rows.map((r,i)=>'<row r="'+(i+1)+'">'+r.map((v,j)=>'<c r="'+String.fromCharCode(65+j)+(i+1)+'" t="inlineStr"><is><t xml:space="preserve">'+esc(String(v??'').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,''))+'</t></is></c>').join('')+'</row>').join('')+'</sheetData><autoFilter ref="A1:'+last+'"/></worksheet>');
+ const count=directory.length;
+ return new Blob([...parts,...directory,Uint8Array.from([...u32(0x06054b50),0,0,0,0,...u16(count),...u16(count),...u32(directory.reduce((n,x)=>n+x.length,0)),...u32(offset),0,0])],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})
+}
+async function readStudentWorkbook(file){
+ const bytes=new Uint8Array(await file.arrayBuffer()),data=new DataView(bytes.buffer),dec=new TextDecoder();
+ const u32=i=>data.getUint32(i,true),u16=i=>data.getUint16(i,true);
+ let end=bytes.length-22;while(end>=0&&u32(end)!==0x06054b50)end--;
+ if(end<0||u16(end+10)>500)throw Error();
+ const entries=new Map();let at=u32(end+16);
+ for(let i=0;i<u16(end+10);i++){
+  if(u32(at)!==0x02014b50)throw Error();
+  const n=u16(at+28),key=dec.decode(bytes.subarray(at+46,at+46+n));
+  entries.set(key,{method:u16(at+10),size:u32(at+20),raw:u32(at+24),local:u32(at+42)});
+  at+=46+n+u16(at+30)+u16(at+32)
+ }
+ async function xml(path){
+  const entry=entries.get(path);if(!entry||entry.raw>2000000||![0,8].includes(entry.method))throw Error();
+  const {local,method,size}=entry;if(u32(local)!==0x04034b50)throw Error();
+  const start=local+30+u16(local+26)+u16(local+28);
+  let raw=bytes.subarray(start,start+size);
+  if(method===8){
+   const reader=new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(),chunks=[];let total=0;
+   for(;;){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>2000000){await reader.cancel();throw Error()}chunks.push(value)}
+   raw=new Uint8Array(await new Blob(chunks).arrayBuffer())
+  }
+  if(raw.length!==entry.raw)throw Error();const content=dec.decode(raw);
+  if(/<!DOCTYPE|<!ENTITY/i.test(content))throw Error();
+  const doc=new DOMParser().parseFromString(content,'application/xml');if(doc.querySelector('parsererror'))throw Error();return doc
+ }
+ const sheet=await xml('xl/worksheets/sheet1.xml'),strings=entries.has('xl/sharedStrings.xml')?[...(await xml('xl/sharedStrings.xml')).getElementsByTagNameNS('*','si')].map(x=>x.textContent):[];
+ const out=[];for(const row of sheet.getElementsByTagNameNS('*','row')){
+  const cells=[];for(const c of row.getElementsByTagNameNS('*','c')){
+   const col=c.getAttribute('r')?.match(/^([A-Z]+)\d+$/)?.[1];if(!col||col.length>1)continue;
+   if(c.getElementsByTagNameNS('*','f').length)throw Error();
+   const t=c.getAttribute('t'),val=c.getElementsByTagNameNS('*','v')[0]?.textContent||'';
+   const j=col.charCodeAt(0)-65;
+   let value=t==='s'?strings[Number(val)]:t==='inlineStr'?c.textContent:val;
+   if(out.length&&/^(fecha de nacimiento|fecha nacimiento|nacimiento|birth date|birthdate)$/.test(importHeader(out[0][j]))&&/^\d{4,5}$/.test(value))value=new Date((Number(value)-25569)*86400000).toISOString().slice(0,10);
+   cells[j]=String(value??'').replace(/[\r\n\t]/g,' ')
+  }
+  if(cells.some(Boolean))out.push(cells);if(out.length>201)throw Error()
+ }
+ return out.map(r=>r.map(x=>'"'+x.replaceAll('"','""')+'"').join('\t')).join('\n')
+}
+const communityStyle=document.createElement('style');communityStyle.textContent=`
+.community-actions,.chat-title,.chat-compose,.community-top,.community-auth{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.community-actions>*{flex:1;min-width:0}.community-link,.community-actions>button,.chat-compose button,.community-top button,.directory button{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:10px 14px;font-weight:650;text-decoration:none;border-radius:12px;font-size:15px;text-align:center}
+.community-link,.community-actions>button:not(.portal-cta),.community-top button,.directory button.community-link{background:#fff;color:#141713;border:1px solid #d5d7ce}
+.community-actions .portal-cta,.directory .portal-cta,.chat-compose button{background:#c6ff00;color:#141713}
+.community-auth{justify-content:center;flex-wrap:wrap;margin:8px 0;font-size:14px}.community-auth a,.directory a:not(.portal-cta),body.portal-page #account a,.student-private a:not(.portal-cta){color:#181c17}
+.directory h1,.student-private h1{font-size:clamp(30px,6vw,42px);line-height:1.08}.directory form,.directory-result{display:grid;gap:14px}.directory label,.community-dialog label{font-weight:650;font-size:15px}.directory input,.directory select,.community-dialog input,.community-dialog select,.student-rating select{display:block;min-width:0;width:100%;font-size:16px;min-height:48px;border-radius:12px;background:white;color:#141713;padding:10px 12px;border:1px solid #c4c7bf}
+.directory-result{border-top:1px solid #d1d4c9;padding:22px 0 12px;gap:9px;overflow-wrap:anywhere}.directory-result h2 a{display:flex;justify-content:space-between;text-decoration:none;font-size:26px}.directory-location,.community-rating{font-size:14px;font-weight:650;color:#51574d}.directory .portal-cta{margin-top:6px}
+.student-private .portal-hero{display:grid;gap:6px;margin:0}.student-private .portal-hero h2{color:white;font-size:26px}.student-private h3{margin:10px 0 0}.student-private .student-portal-row{margin:0;padding:6px 0 14px}.student-private .student-portal-row button{max-width:42%;flex:none}.student-private summary,.community-dialog summary{font-weight:650;cursor:pointer;padding:12px 0}.student-rating{display:flex;gap:12px;align-items:end;flex-wrap:wrap}
+.community-dialog{padding:0;margin:auto;width:min(100%,570px);max-width:100%;border:0;border-radius:20px;color:#10140f;background:#f7f7f2;max-height:94dvh;overflow:hidden}.community-dialog[open]{display:flex;flex-direction:column;height:min(760px,92dvh)}.community-dialog::backdrop{background:#10141077}.community-top{padding:12px 18px;border-bottom:1px solid #d9dbd2;font-size:21px}.community-top button{font-size:24px;width:46px}.community-content{display:flex;flex-direction:column;gap:12px;padding:16px;flex:1;min-height:0;overflow:auto}.community-dialog [role=status]:not(:empty){padding:12px 18px;color:#72391e;background:white}.chat-list,.chat-log,.sheet-scroll{flex:1;min-height:0;overflow:auto}.chat-list button{display:grid;text-align:left;gap:4px;padding:14px 0;width:100%;border-radius:0;border:0;border-bottom:1px solid #d8dcd1;background:transparent;color:#121611;overflow-wrap:anywhere}.chat-list small,.chat-log small{display:block;font-size:12px;opacity:.8}.chat-log p{padding:12px 15px;margin:8px 0;max-width:88%;width:fit-content;border-radius:16px;white-space:pre-wrap;overflow-wrap:anywhere}.chat-log .outgoing{margin-left:auto;background:#172015;color:white;border-bottom-right-radius:4px}.chat-log .incoming{background:white;border-bottom-left-radius:4px}.chat-title strong{overflow-wrap:anywhere;min-width:0}.chat-title button{flex:none}.chat-compose input{flex:1}.chat-compose{padding-bottom:env(safe-area-inset-bottom)}
+.sheet-dialog{width:min(100%,1040px)}.sheet-scroll table{border-collapse:collapse;width:100%;background:white}.sheet-scroll td,.sheet-scroll th{padding:8px;text-align:left;border-bottom:1px solid #e1e3db;white-space:nowrap}.sheet-scroll th{position:sticky;top:0;background:#edf0e8}.sheet-scroll th button{background:transparent;color:#161915;padding:10px}.sheet-scroll input[type=tel]{min-width:170px}.sheet-scroll input[type=checkbox]{width:22px;height:22px;min-height:22px}.report-body{overflow:auto}.report-body button{width:100%;margin:4px 0}.community-content .community-actions span{text-align:center}.community-content button:disabled{color:#4b5563;background:#e5e7eb;opacity:1}
+@media(max-width:580px){.community-dialog[open]{margin:auto auto 0;border-radius:20px 20px 0 0;height:94dvh}.community-actions{gap:7px}.community-actions>*{padding-inline:8px}.community-auth{gap:14px}}
+`;document.head.append(communityStyle);
+document.addEventListener('click',e=>{const b=e.target.closest('[data-student-access]');if(!b)return;if(!confirm(b.dataset.studentAccess==='grant'?'¿Habilitar acceso al correo verificado de este alumno?':'¿Revocar el acceso de este alumno?'))return;action(async()=>{await api('student-portal',{action:b.dataset.studentAccess,academy_id:academy,student_id:b.dataset.id});msg('Acceso actualizado.',true)})});
+const studentPortalStyle=document.createElement('style');studentPortalStyle.textContent='.student-portal-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #d5d6ce}.student-portal-row small{display:block;color:#555}.student-portal-row button{min-height:48px;background:#c8ff00;color:#111;border-radius:8px;padding:8px 14px}.student-private .portal-hero{margin-bottom:16px}';document.head.append(studentPortalStyle);
+const moreItems={
+ portal:{title:"Página de alumnos",icon:"M3 5h18v14H3z M3 9h18 M8 13h8 M8 16h5"},
+ academy:{title:"Mi academia",icon:"M3 21h18 M5 21V7l7-4 7 4v14 M9 21v-5h6v5 M9 10h.01 M15 10h.01"},
+ membership:{title:"Membresía",icon:"M3 6h18v12H3z M3 10h18 M7 15h4"},
+ cards:{title:"Gestionar tarjetas",icon:"M3 6h18v12H3z M3 10h18 M7 15h4"},
+ billingHistory:{title:"Historial de pagos",icon:"M5 3h14v18l-3-2-4 2-4-2-3 2z M9 8h6 M9 12h6"},
+ plans:{title:"Planes",icon:"M12 2 3 7l9 5 9-5-9-5z M3 12l9 5 9-5 M3 17l9 5 9-5"},
+ invites:{title:"Referidos",icon:"M3 8h18v4H3z M5 12v9h14v-9 M12 8v13 M12 8H8a3 3 0 1 1 4-3 M12 8h4a3 3 0 1 0-4-3"},
+ mp:{title:"Mercado Pago",icon:"M4 6h16v12H4z M4 10h16 M8 15h3 M15 15h1"},
+ whatsapp:{title:"WhatsApp",icon:"M20 11.5a8 8 0 0 1-12 7L3 20l1.5-5A8 8 0 1 1 20 11.5z M8 8c0 4 3 7 7 7l1-2-3-1-1 1-2-2 1-1-1-3z"},
+ account:{title:"Mi cuenta",icon:"M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"}
+};
+const moreRow=(id,note="")=>{
+ const item=moreItems[id];
+ return '<button type="button" class="more-row" data-action="'+"more-open"+'" '+'data-page="'+id+'"'+'><span class="more-icon'+(id==="membership"?" more-sijak":"")+'">'+(moreLogos[id]?'<img src="'+moreLogos[id]+'" alt="" aria-hidden="true">':navIcon(item.icon))+'</span><span class="more-row-label">'+item.title+'</span>'+(note?'<span class="more-note">'+esc(note)+'</span>':'')+'<span class="more-chevron">'+navIcon("M9 18l6-6-6-6")+'</span></button>'
+};
+// One discoverable destination for secondary tools, using the same flat list
+// row pattern as account settings rather than competing dashboard buttons.
+const moreGroup=(title,rows)=>rows.length?'<section class="more-group" aria-label="'+esc(title)+'"><h2>'+esc(title)+'</h2>'+rows.join("")+'</section>':'';
+const moreTool=(title,icon,attributes,description='')=>'<button type="button" class="more-row more-tool" '+attributes+'><span class="more-icon">'+navIcon(icon)+'</span><span class="more-row-label">'+esc(title)+(description?'<small>'+esc(description)+'</small>':'')+'</span><span class="more-chevron">'+navIcon("M9 18l6-6-6-6")+'</span></button>';
+const isManager=()=>{const membership=me.memberships.find(x=>x.academies.id===dash.academy.id);return ['owner','admin'].includes(membership?.role)};
+const academyCard=a=>'<button type="button" class="academy-card" data-action="more-open" data-page="academy" aria-label="'+(isManager()?'Editar mi academia':'Mi academia')+'"><span class="academy-card-icon">'+academyLogoImage(a.logo_data)+'</span><span class="academy-card-content"><small>Mi academia</small><strong>'+esc(a.name)+'</strong><span>'+esc(a.city||a.country||'')+'</span></span><span class="academy-card-edit">'+navIcon(isManager()?'M12 20h9 M16 4l4 4-11 11H5v-4z':'M9 18l6-6-6-6')+'</span></button>';
+const moreMenu=(d,paid)=>{
+ const manager=isManager();
+ const community=[...(manager?[...(productFlags.chat?[moreTool("SIJAK Chat","M4 4h16v12H9l-5 4z M8 8h8 M8 12h5",'data-community="inbox"',"Alumnos e interesados")]:[]),moreRow("portal")]:[]),...(productFlags.referrals?[moreRow("invites")]:[])];
+ return '<nav class="more-menu" aria-label="Opciones de Más">'+academyCard(d.academy)+
+ moreGroup("Comunidad",community)+
+ moreGroup("Gestión",manager&&paid&&productFlags.activity?[moreTool("Actividad","M3 3v18h18 M7 17v-5 M12 17V7 M17 17v-8",'data-ui="activity-report"',"Asistencia y retención")]:[])+

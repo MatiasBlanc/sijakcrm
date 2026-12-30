@@ -1,4 +1,5 @@
 import vm from 'node:vm';
+import {assembleFrontend,frontendParts} from './frontend-source.mjs';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 const app={innerHTML:"",addEventListener(){},querySelectorAll(){return[]},querySelector(){return null}};
@@ -7,8 +8,10 @@ const classes=new Set();
 const listeners=[];
 const document={createElement(){return{}},head:{append(){}},querySelector(s){return {'#app':app,'#status':status,'#account':account,'#academy':academy}[s]},addEventListener(type,fn,capture){listeners.push({type,fn,capture})},body:{classList:{add(s){classes.add(s)},remove(s){classes.delete(s)}}}};
 const context=vm.createContext({document,Intl,Date,URL,console,clearInterval,setInterval,window:{innerWidth:390,scrollTo(){}}});
-const source=fs.readFileSync(new URL('./app.mjs',import.meta.url),'utf8').replace(/start\(\);\s*$/,'');
+const source=assembleFrontend().replace(/setInterval\(refreshAttendancePrompt,15000\);\s*start\(\);\s*$/,'');
 vm.runInContext(source,context);
+assert.ok(vm.runInContext('Object.values(productFlags).every(x=>!x)',context));
+vm.runInContext('Object.keys(productFlags).forEach(k=>productFlags[k]=true)',context);
 vm.runInContext(`
 me={email:'test@example.invalid',price:15000,memberships:[{role:'owner',academies:{id:'a',name:'Academia demo'}},{role:'owner',academies:{id:'b',name:'Academia B'}}]};
 dash={academy:{id:'a',name:'Academia demo',paid_until:'2099-01-01',disciplines:['Taekwon-Do ITF','Boxeo']},crm_students:[],crm_plans:[],crm_classes:[],crm_bookings:[],crm_subscriptions:[],crm_payments:[],connected:false};
@@ -335,8 +338,8 @@ console.log("OK: compact agenda with conditional sections, class first, chronolo
 vm.runInContext('tab="Alumnos";uiDetail=null;morePage=null;render()',context);
 assert.doesNotMatch(app.innerHTML,/student-card-more|data-student-menu|student-options/);
 assert.match(app.innerHTML,/student-swipe-front student-card-main.*data-ui="student-detail"/);
-assert.equal(vm.runInContext('swipeTab("Alumnos",-100)',context),'Agenda');
-assert.equal(vm.runInContext('swipeTab("Alumnos",100)',context),'Inicio');
+assert.equal(vm.runInContext('swipeTab("Alumnos",-100)',context),'Finanzas');
+assert.equal(vm.runInContext('swipeTab("Alumnos",100)',context),'Agenda');
 assert.equal(vm.runInContext('swipeTab("Inicio",100)',context),null);
 const panels=['pay','belt'].map(p=>({dataset:{studentPanel:p},hidden:true}));
 const style={value:null,setProperty(k,v){this.value=v},removeProperty(){this.value=null}};
@@ -354,7 +357,7 @@ pointer('pointerdown',260,200);pointer('pointermove',140,202);pointer('pointerup
 pointer('pointerdown',80,200);pointer('pointerup',80,200);assert.equal(tapEvent(),false);assert.equal(vm.runInContext('uiDetail.key',context),'student-detail');
 vm.runInContext('uiDetail=null;render()',context);
 const blank={closest(s){return s==='main'?{}:null}};
-pointer('pointerdown',280,160,blank);pointer('pointerup',140,162,blank);assert.equal(vm.runInContext('tab',context),'Agenda');
+pointer('pointerdown',280,160,blank);pointer('pointerup',140,162,blank);assert.equal(vm.runInContext('tab',context),'Finanzas');
 pointer('pointerdown',80,160,blank);pointer('pointerup',220,160,blank);assert.equal(vm.runInContext('tab',context),'Alumnos');
 pointer('pointerdown',80,160,blank);pointer('pointerup',150,310,blank);assert.equal(vm.runInContext('tab',context),'Alumnos');
 console.log('OK: swipe follows finger, opens payment once, next tap opens detail, belt reveal and adjacent navigation without vertical-scroll conflict.');
@@ -528,3 +531,14 @@ assert.doesNotMatch(source,/text-decoration:\s*underline/);
 assert.match(source,/\.ui-text-link\{[^}]*border:1px solid/);
 assert.match(source,/a\[href\]:not\(\[class\]\)/);
 console.log("OK: secondary actions use outlined buttons, no underlined text controls.");
+
+assert.ok(frontendParts.every(f=>fs.statSync(new URL(f,import.meta.url)).size<=19000));
+vm.runInContext('Object.keys(productFlags).forEach(k=>productFlags[k]=false)',context);
+assert.equal(vm.runInContext('navPages.map(x=>tabLabel(x[0])).join(",")',context),'Hoy,Clases,Alumnos,Cobros,Más');
+assert.equal(vm.runInContext('askEntry()',context),'');
+assert.equal(vm.runInContext('ratingInfo({votes:3,rating:5})',context),'');
+assert.equal(vm.runInContext('classAttendanceDue({starts_at:"2026-12-29T20:00:00Z"},Date.parse("2026-12-29T20:00:00Z"))',context),true);
+assert.equal(vm.runInContext('classAttendanceDue({starts_at:"2026-12-29T20:00:00Z"},Date.parse("2026-12-29T19:59:59Z"))',context),false);
+assert.equal(vm.runInContext('classAttendanceDue({starts_at:"2026-12-29T20:00:00Z"},Date.parse("2026-12-29T22:00:01Z"))',context),false);
+assert.doesNotMatch(vm.runInContext('moreMenu(dash,true)',context),/SIJAK Chat|Referidos|Actividad/);
+console.log('OK: production flags, focus navigation, attendance window and bounded source modules.');

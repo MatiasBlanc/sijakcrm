@@ -1,0 +1,85 @@
+ ['¿Dónde entrenan?', '<p>'+esc(a.name)+' · '+esc(a.city)+' · '+esc((a.disciplines||[]).filter(x=>x!=='Sin definir').join(', '))+'</p>'+((a.discipline==='Sin definir'||a.disciplines?.includes('Sin definir')||!a.disciplines?.length)?val('Disciplina','sport','','text','required minlength="2" maxlength="60" placeholder="Taekwon-Do ITF"'):'')+val('Dirección pública','address','','text','required maxlength="200"')+val('WhatsApp público (opcional)','whatsapp','','tel','placeholder="+56 9 1234 5678" maxlength="24"')],
+ ['Tu primera clase',val('Nombre de la clase','title','','text','required minlength="2" maxlength="80"')+val('Edades','ages','','text','required maxlength="80" placeholder="Desde 8 años"')+val('Cupos','capacity','20','number','required min="1" max="500"')+val('Primera fecha y hora en Chile','first_at','','datetime-local','required')+'<small>Se crearán 4 clases, una por semana.</small>'],
+ ['Tu oferta',val('Mensualidad en pesos chilenos','price','','number','required min="1" max="10000000"')+'<label class="portal-check"><input type="checkbox" name="trial"> Ofrezco la primera clase gratis</label>'+val('Enlace /a/','slug',portalSlug(a),'text','required pattern="[a-z0-9][a-z0-9-]{2,59}" maxlength="60"')],
+ ['Revisa antes de guardar','<div data-review></div><label class="portal-check"><input name="published" type="checkbox"> Publicar en Descubrir con dirección, precios, horarios y WhatsApp si lo indiqué</label><p>Si lo dejas sin marcar, tu página quedará privada.</p>']];
+ body.innerHTML='<form class="launch-guide"><small></small><progress style="width:100%;accent-color:#83a600" max="4"></progress>'+steps.map(([title,fields])=>'<section><h2>'+title+'</h2><div class="fields">'+fields+'</div></section>').join('')+'<p role="alert"></p><button class="submit"></button><button type="button" class="secondary">Volver</button></form>';
+ const f=body.querySelector('form'),sections=[...f.querySelectorAll('section')],next=f.querySelector('.submit'),back=f.querySelector('.secondary'),err=f.querySelector('[role=alert]');
+ let step=0,busy=false;
+ function draw(){
+ err.textContent='';f.querySelector('small').textContent='Paso '+(step+1)+' de 4';f.querySelector('progress').value=step+1;
+ sections.forEach((s,i)=>{s.hidden=i!==step;s.querySelectorAll('input').forEach(x=>x.disabled=i!==step)});
+ next.textContent=step===3?'Guardar academia':'Continuar';back.textContent=step?'Volver':'Configurar después';body.scrollTop=0
+ }
+ function values(){return Object.fromEntries([...f.querySelectorAll('input')].map(x=>[x.name,x.type==='checkbox'?x.checked:x.value.trim()]))}
+ back.onclick=()=>{if(step){step--;draw()}else el.close()};
+ f.onsubmit=async ev=>{
+ ev.preventDefault();ev.stopPropagation();if(busy||aid!==academy)return;
+ const v=values();v.whatsapp=v.whatsapp.replace(/[+ ()-]/g,'');
+ try{
+ if(v.whatsapp&&!/^[1-9]\d{7,14}$/.test(v.whatsapp))throw Error('Incluye el código de país. Ejemplo +56 9 1234 5678.');
+ if(step===1||step===3)chileInstant(v.first_at);
+ if(step<3){
+ step++;draw();
+ if(step===3)f.querySelector('[data-review]').innerHTML=infoList([['Disciplina',v.sport||(a.disciplines||[]).join(', ')],['Lugar',v.address],['WhatsApp',v.whatsapp||'Sin publicar'],['Clase',v.title+' · '+v.ages],['Inicio',v.first_at.replace('T',' ')],['Horario','4 semanas · '+v.capacity+' cupos'],['Plan mensual',clp(v.price)],['Prueba gratuita',v.trial?'Sí':'No'],['Página','/a/'+v.slug]]);
+ return}
+ busy=next.disabled=back.disabled=true;
+ await api('launch',{...v,academy_id:aid});
+ if(aid!==academy)return;
+ el.close();portalState=null;await load();msg(v.published?'Página publicada. Plan y clases creados.':'Plan y clases creados. Página privada.',true);
+ }catch(x){err.textContent=x.message;busy=next.disabled=back.disabled=false}
+ };draw()
+}
+function localCommand(q){
+ const t=q.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ if(/\b(caja|ganamos|resultado|gastos|ingresos)\b/.test(t))return 'cash';
+ if(/\b(mensaje|aviso|apoderados)\b/.test(t))return 'notice';
+ if(/\b(examen|seminario|campeonato|torneo)\b/.test(t))return t.includes('examen')?'exam':t.includes('seminario')?'seminar':'championship';
+ if(/\b(crea|crear|agrega|programa|nueva)\b/.test(t)&&/\bclase\b/.test(t))return 'lesson';
+ if(/\b(cambiar|cambia|mueve|reprograma|editar)\b/.test(t)&&/horario|clase/.test(t))return 'reschedule';
+ return ''
+}
+function actionDraft(kind,q){
+ if(!me||!isManager())return;
+ const aid=academy,notice=kind==='notice',lesson=kind==='lesson',title={exam:'Examen de grado',seminar:'Seminario',championship:'Campeonato',lesson:'Nueva clase',notice:'Aviso para familias'}[kind];
+ if(!title)return;
+ const el=communityDialog(title),p=el.querySelector('.community-content');
+ const day=uiDay(Date.now()),m=q.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/),weekday=['domingo','lunes','martes','miercoles','jueves','viernes','sabado'].findIndex(d=>q.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().includes(d));
+ const offset=/mañana/i.test(q)?1:weekday<0?null:((weekday-new Date(day+'T12:00Z').getUTCDay()+7)%7||7);
+ const start=offset===null?'':shiftDay(day,offset)+'T'+(m?m[1].padStart(2,'0')+':'+m[2]:'18:00');
+ if(notice){
+ p.innerHTML='<label>Mensaje editable<textarea rows="7" maxlength="1200"></textarea></label><button class="submit">Copiar mensaje</button><p role="status"></p>';
+ const box=p.querySelector('textarea');box.value='Hola, familias de '+dash.academy.name+'. '+q.replace(/^.*?(?:avisando que|diciendo que|para decir que|:)/i,'').trim()+'\nGracias por confirmar su recepción.';
+ p.querySelector('button').onclick=async()=>{try{await navigator.clipboard.writeText(box.value);p.querySelector('p').textContent='Copiado. Todavía no se ha enviado.'}catch{box.select();p.querySelector('p').textContent='Selecciona Copiar.'}};return}
+ p.innerHTML='<form class="fields"><p>'+esc(q)+'</p>'+editInput('Nombre','name',title,'text','required minlength="2" maxlength="80"')+editInput('Fecha y hora en Chile','when',start,'datetime-local','required')+(lesson?editInput('Cupos','capacity',20,'number','min="1" max="500" required'):editInput('Lugar','location','','text','maxlength="200"'))+'<small>Revisa el horario propuesto antes de confirmar.</small><button class="submit">Confirmar y crear</button><p role="alert"></p></form>';
+ const f=p.querySelector('form'),btn=f.querySelector('button');
+ f.onsubmit=async e=>{e.preventDefault();e.stopPropagation();if(btn.disabled||aid!==academy)return;
+ try{const v=Object.fromEntries(new FormData(f)),starts_at=chileInstant(v.when);btn.disabled=true;
+ await api(lesson?'classes':'agenda-events',{academy_id:aid,name:v.name,starts_at,...(lesson?{capacity:Number(v.capacity)}:{action:'create',event_type:kind,location:v.location})});
+ if(aid!==academy)return;el.close();agendaDay=uiDay(starts_at);tab='Agenda';uiDetail=null;await refresh();msg('Guardado en Agenda.',true)
+ }catch(x){btn.disabled=false;f.querySelector('[role=alert]').textContent=x.message}}
+}
+const importModes={
+ students:{title:'Alumnos',fields:{name:['nombre','nombre completo','nombre y apellido','nombres','alumno','name','estudiante'],last:['apellido','apellidos','last name'],email:['correo','correo electronico','email','mail','e mail'],phone:['telefono','celular','whatsapp','movil'],birth_date:['fecha de nacimiento','fecha nacimiento','nacimiento','birth date','birthdate']},required:['name','email']},
+ transfers:{title:'Transferencias',fields:{payer:['nombre','nombre del ordenante','ordenante','titular','remitente','depositante','pagador','nombre origen','nombre emisor','transferente','alumno','descripcion','detalle'],amount:['monto','importe','abono','abonos','credito','creditos','monto abono','monto recibido'],ref:['referencia','referencia bancaria','numero operacion','n operacion','nro operacion','codigo operacion','id transaccion','folio','numero documento'],direction:['tipo','tipo movimiento','movimiento','naturaleza','cargo abono']},required:['payer','amount','ref']},
+ classes:{title:'Clases',fields:{name:['nombre','clase','actividad','curso'],day:['fecha','dia','fecha clase','inicio'],time:['hora','horario','hora inicio'],capacity:['cupos','capacidad','maximo alumnos']},required:['name','day','time','capacity']},
+ plans:{title:'Planes de alumnos',fields:{name:['nombre','plan','mensualidad','concepto'],amount:['precio','monto','valor','importe','mensualidad']},required:['name','amount']},
+ attendance:{title:'Asistencia',fields:{name:['nombre','alumno','nombre y apellido','nombre completo'],email:['correo','email'],class_name:['clase','actividad','curso'],day:['fecha','dia'],time:['hora','horario'],state:['asistencia','estado','presente']},required:['name','class_name','day','time','state']},
+ grades:{title:'Cinturones y grados',fields:{name:['nombre','alumno','nombre completo','nombre y apellido'],email:['correo','email'],discipline:['disciplina','arte marcial'],rank:['cinturon','grado','rango','graduacion']},required:['name','discipline','rank']},
+ expenses:{title:'Gastos de hoy',fields:{name:['concepto','descripcion','detalle','gasto'],amount:['monto','importe','valor','total'],ref:['referencia','folio','numero documento','id','referencia bancaria']},required:['name','amount','ref']}
+};
+const importLabels={name:'Nombre',last:'Apellido',email:'Correo',phone:'Teléfono',birth_date:'Nacimiento',payer:'Pagador',amount:'Monto CLP',ref:'Referencia única',direction:'Tipo de movimiento',day:'Fecha',time:'Hora',capacity:'Cupos',class_name:'Clase',state:'Asistencia',discipline:'Disciplina',rank:'Cinturón o grado'};
+function parseImportTable(raw){
+ const input=String(raw||'').replace(/^\uFEFF/,'').trim();if(!input||input.length>150000)throw Error('Carga una tabla de hasta 200 registros.');
+ const candidates=['\t',';',','];let best=null;
+ for(const sep of candidates){
+  let rows=[],row=[],field='',quoted=false,closed=false,valid=true;
+  const add=()=>{row.push(field.trim());field='';closed=false};
+  const push=()=>{add();if(row.some(Boolean))rows.push(row);row=[]};
+  for(let i=0;i<input.length;i++){const c=input[i];if(quoted){if(c==='"'){if(input[i+1]==='"'){field+='"';i++}else{quoted=false;closed=true}}else field+=c;continue}if(c===sep){add();continue}if(c==='\r'||c==='\n'){if(c==='\r'&&input[i+1]==='\n')i++;push();continue}if(c==='"'&&!field.trim()&&!closed){quoted=true;continue}if(closed&&!/\s/.test(c)){valid=false;break}if(!closed)field+=c}
+  if(quoted||!valid)continue;push();if(rows.length>221||rows.some(r=>r.length>26))continue;
+  const counts=rows.slice(0,30).map(r=>r.length).filter(n=>n>1),freq=counts.reduce((m,n)=>(m[n]=(m[n]||0)+1,m),{});const score=Math.max(0,...Object.values(freq))*100+Math.max(0,...counts);
+  if(score>0&&(!best||score>best.score))best={rows,score}
+ }
+ if(!best)throw Error('No pude leer las columnas. Usa XLSX, CSV o pega una tabla de Excel sin fórmulas.');
+ return best.rows
+}

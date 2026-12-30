@@ -1,0 +1,63 @@
+// QR Model 2 version 4-L: 80 data words, 20 Reed–Solomon words; fixed mask 0.
+// Links use opaque tokens only, generated locally without a third-party QR service.
+function qrMatrix(value){
+ const bytes=new TextEncoder().encode(value);if(bytes.length>78)throw Error("Enlace demasiado largo");
+ const data=[];const bits=(v,n)=>{for(let i=n-1;i>=0;i--)data.push((v>>>i)&1)};bits(4,4);bits(bytes.length,8);for(const b of bytes)bits(b,8);bits(0,Math.min(4,640-data.length));while(data.length%8)data.push(0);
+ let words=[];for(let i=0;i<data.length;i+=8)words.push(data.slice(i,i+8).reduce((n,b)=>2*n+b,0));for(let i=0;words.length<80;i++)words.push(i%2?17:236);
+ const mul=(a,b)=>{let v=0;while(b){if(b&1)v^=a;b>>=1;a<<=1;if(a&256)a^=285}return v};
+ let g=[1],root=1;for(let i=0;i<20;i++){let next=Array(g.length+1).fill(0);for(let j=0;j<g.length;j++){next[j]^=g[j];next[j+1]^=mul(g[j],root)}g=next;root=mul(root,2)}
+ let rem=Array(20).fill(0);for(const w of words){const f=w^rem.shift();rem.push(0);for(let i=0;i<20;i++)rem[i]^=mul(g[i+1],f)}words.push(...rem);
+ const n=33,m=Array.from({length:n},()=>Array(n).fill(null));const put=(x,y,v)=>{if(x>=0&&x<n&&y>=0&&y<n)m[y][x]=v?1:0};
+ for(const [cx,cy] of [[3,3],[n-4,3],[3,n-4]])for(let y=-4;y<=4;y++)for(let x=-4;x<=4;x++){const d=Math.max(Math.abs(x),Math.abs(y));put(cx+x,cy+y,d!==2&&d!==4)}
+ for(let i=8;i<n-8;i++){put(i,6,i%2===0);put(6,i,i%2===0)}
+ for(let y=-2;y<=2;y++)for(let x=-2;x<=2;x++)put(26+x,26+y,Math.max(Math.abs(x),Math.abs(y))!==1);
+ const f=0x77c4,fb=i=>(f>>>i)&1;for(let i=0;i<=5;i++)put(8,i,fb(i));put(8,7,fb(6));put(8,8,fb(7));put(7,8,fb(8));for(let i=9;i<15;i++)put(14-i,8,fb(i));for(let i=0;i<8;i++)put(n-1-i,8,fb(i));for(let i=8;i<15;i++)put(8,n-15+i,fb(i));put(8,n-8,1);
+ let bit=0;for(let right=n-1;right>=1;right-=2){if(right===6)right=5;for(let vert=0;vert<n;vert++){const y=((right+1)&2)===0?n-1-vert:vert;for(let x=right;x>=right-1;x--){if(m[y][x]!==null)continue;let v=bit<words.length*8?(words[bit>>>3]>>>(7-(bit&7)))&1:0;bit++;m[y][x]=v^((x+y)%2===0?1:0)}}}return m;
+}
+function qrSvg(url){const m=qrMatrix(url);let d="";m.forEach((r,y)=>r.forEach((v,x)=>{if(v)d+="M"+(x+4)+" "+(y+4)+"h1v1h-1z"}));return '<svg class="ref-qr" role="img" aria-label="Código QR de invitación" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 41 41" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h41v41H0z"/><path fill="#111" d="'+d+'"/></svg>'}
+let billingEnabled=false,merchantBillingEnabled=false,refMode=null,refData=null,selectedCode="",referralInvite="",morePage=null;
+const refLink=(scope,code)=>"https://sijakcrm.pages.dev/?"+(scope==="student"?"student_ref":"ref")+"="+code;
+const rewardName=(type,value,label)=>type==="percent"?value+"% de descuento":type==="fixed"?clp(value)+" de crédito":type==="month"?"1 mes sin cargo":label;
+const refSide=x=>x==="referrer"?"Quien invita":x==="referred"?"Nuevo inscrito":"Ambos";
+const refOption=(v,label,active)=>'<option value="'+esc(v)+'" '+(String(v)===String(active)?"selected":"")+'>'+esc(label)+'</option>';
+const refField=(label,name,values,active)=>'<label>'+label+'<select name="'+name+'">'+values.map(([v,l])=>refOption(v,l,active)).join("")+'</select></label>';
+async function loadRef(scope){const requestedAcademy=academy;const v=await api("referrals?academy="+encodeURIComponent(academy)+"&scope="+scope);if(academy!==requestedAcademy||(tab!=="Más"||morePage!=="invites"))return;refMode=scope;refData=v;if(!v.codes.some(x=>x.code===selectedCode))selectedCode=v.codes[0]?.code||"";render()}
+
+const referralNav=()=>'<nav class="section-nav referral-tabs" aria-label="Tipo de referidos">'+[["academy","Academias"],["student","Alumnos"]].map(([k,label])=>'<button type="button" data-ui="ref-scope" data-id="'+k+'" '+(refMode===k?'class="active" aria-current="page"':'')+'>'+label+'</button>').join("")+'</nav>';
+function referralUI(scope,students,paid){
+ const d=refData||{},c=d.campaign,isStudent=scope==="student",history=d.history||[],leads=d.leads||[],list=d.codes||[];
+ const names=id=>students.find(s=>s.id===id)?.name||"Alumno";
+ const pending=leads.filter(l=>l.status==="pending"),processed=leads.filter(l=>l.status!=="pending");
+ const eligible=history.filter(r=>r.progress?.status==="eligible_review").length;
+ let html='<div class="referral-view">'+referralNav();
+ if(isStudent){
+  html+='<div class="ref-campaign"><div><strong>'+esc(c?.name||"Campaña de alumnos")+'</strong><small>'+(c?.enabled?esc(rewardName(c.reward_type,c.reward_value,c.reward_label))+' · '+esc(refSide(c.beneficiary)):"Inactiva")+'</small></div>'+(paid?'<button type="button" class="secondary" data-ui="ref-campaign">'+'Configurar campaña'+'</button>':'')+'</div>';
+ }else html+='<div class="ref-benefits"><div><small>Tu academia</small><strong>1 mes SIJAK</strong></div><div><small>Academia invitada</small><strong>50% de su primera cuota</strong></div></div><p class="muted ref-note">Crédito sujeto a revisión tras dos cuotas mensuales verificadas.</p>';
+ if(!isStudent||c?.enabled||list.length){
+  const current=list.find(x=>x.code===selectedCode)||list[0];
+  html+='<section class="ref-panel"><div class="ref-panel-title"><h2>Compartir invitación</h2>'+(isStudent&&c?.enabled&&paid&&students.length?'<button type="button" class="secondary" data-ui="ref-code">+ Crear invitación</button>':'')+'</div>';
+  if(current&&(!isStudent||c?.enabled)){
+   const link=refLink(scope,current.code);
+   if(isStudent)html+='<label>Alumno que invita<select id="ref-code">'+list.map(x=>refOption(x.code,names(x.student_id),current.code)).join("")+'</select></label>';
+   html+='<div class="ref-share-actions"><button type="button" data-action="ref-copy" data-url="'+esc(link)+'">Copiar enlace</button><a class="btn secondary ref-whatsapp" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text='+encodeURIComponent(link)+'">WhatsApp</a></div><details class="ref-expand"><summary>Ver código QR</summary><div class="ref-qr-box">'+qrSvg(link)+'<p class="ref-link">'+esc(link)+'</p></div></details>';
+  }else html+='<p class="muted">'+(isStudent&&!c?.enabled?'Activa la campaña para compartir invitaciones.':isStudent&&!students.length?'Agrega un alumno para crear su invitación.':'Aún no hay invitaciones.')+'</p>';
+  html+='</section>';
+ }
+ if(isStudent){
+  const leadRow=l=>'<article class="ref-record"><div class="ref-record-top"><strong>'+esc(l.name)+'</strong><span class="ref-state">'+esc({pending:"Pendiente",accepted:"Inscrito",rejected:"Rechazado"}[l.status]||l.status)+'</span></div><small>'+esc(l.email)+(l.phone?' · '+esc(l.phone):'')+'</small><small>'+esc(date(l.created_at))+'</small>'+(l.status==="pending"&&paid?'<div class="ref-record-actions"><button type="button" data-action="ref-accept" data-id="'+esc(l.id)+'">Inscribir</button><button type="button" class="secondary" data-action="ref-reject" data-id="'+esc(l.id)+'">Rechazar</button></div>':'')+'</article>';
+  html+='<section class="ref-panel"><div class="ref-panel-title"><h2>Solicitudes</h2><span class="muted">'+pending.length+' pendientes</span></div>'+(pending.map(leadRow).join("")||'<p class="muted">Sin solicitudes pendientes.</p>')+(processed.length?'<details class="ref-expand"><summary>Ver solicitudes anteriores ('+processed.length+')</summary>'+processed.map(leadRow).join("")+'</details>':'')+'</section>';
+ }
+ html+='<section class="ref-panel"><div class="ref-panel-title"><h2>Historial</h2><span class="muted">'+history.length+' referidos · '+eligible+' por revisar</span></div>'+(history.map(r=>{
+  const title=isStudent?names(r.referrer_student)+" → "+names(r.referred_student):r.counterparty+" · "+(r.direction==="outgoing"?"Invitada":"Te invitó");
+  const ready=r.progress?.status==="eligible_review",payments=r.progress?.payments||0;
+  return '<article class="ref-record"><div class="ref-record-top"><strong>'+esc(title)+'</strong><span class="ref-state'+(ready?' ready':'')+'">'+(ready?"Por revisar":"Pendiente")+'</span></div><small>'+esc(payments+"/"+r.required_payments+" pagos verificados")+' · '+esc(date(r.created_at))+'</small><details class="ref-expand"><summary>Recompensas</summary>'+((r.rewards||[]).map(w=>'<p class="muted">'+esc(refSide(w.beneficiary)+": "+(w.label||rewardName(w.type,w.value,w.label)))+'</p>').join("")||'<p class="muted">Sin recompensas registradas.</p>')+'</details></article>'
+ }).join("")||'<p class="muted">Todavía no hay referidos.</p>')+'</section><p class="muted ref-note">Recompensas en revisión. Los importes, descuentos y cobros reales no se modifican.</p></div>';
+ return html;
+}
+async function publicReferral(code){
+ document.body.classList.remove("signed-in");app.innerHTML=authShell("<h1>Invitación</h1><p>Comprobando el enlace…</p>");
+ try{const v=await api("referrals/public?code="+encodeURIComponent(code));app.innerHTML=authShell('<h1>Entrena en '+esc(v.academy)+'</h1><p>Solicita tu inscripción. La academia te contactará para confirmar los detalles.</p><form data-form="public-referral"><input type="hidden" name="code" value="'+esc(code)+'">'+authInput("Nombre y apellido","name","text",'required minlength="2" maxlength="120"')+authInput("Correo electrónico","email","email",'required maxlength="254"')+authInput("Teléfono (opcional)","phone","tel",'maxlength="30"')+'<label><span><input type="checkbox" name="consent" required> Acepto compartir mis datos con esta academia para que me contacte sobre la inscripción.</span></label><button class=submit>Solicitar inscripción</button></form>')}catch(e){app.innerHTML=authShell('<h1>Invitación no disponible</h1><p>'+esc(e.message)+'</p><a href="/">Ir a SIJAK CRM</a>')}
+}
+
+// Each item in Más is an independent screen, not an accordion.
+// Brand artwork: SIJAK public/sijak-icon.svg (sijak-t0), WhatsApp Logo green.svg (Wikimedia / Meta), Mercado Pago SVG from Dezigma (mercadopago.com source; symbol cropped).

@@ -1,0 +1,10 @@
+const focusStyles=document.createElement('style');
+focusStyles.textContent=`.today-attendance,.home-first-steps{margin:20px 0}.today-attendance .ui-row{width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;background:#c6ff00;color:#111213;border-radius:12px;padding:14px;min-height:64px;margin-bottom:8px}.today-attendance .ui-row small{display:block;margin-top:4px}.today-attendance .ui-row>span:last-child{display:flex;align-items:center;font-weight:700}body.signed-in .session-mark-all.ui-primary{width:100%;min-height:52px;margin:12px 0}.home-first-steps .ui-row{width:100%}body.signed-in .session-attendance-row button{height:52px;width:66px;padding:5px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px}body.signed-in .session-attendance-row button small{font-size:10px;color:inherit}body.signed-in .session-summary{margin-bottom:12px}`;
+document.head.append(focusStyles);
+let lastAttendanceMinute='';
+function refreshAttendancePrompt(){
+ if(!me||!dash||tab!=='Inicio'||uiDetail||busy||document.querySelector('dialog[open]'))return;
+ const now=Date.now(),key=(dash.crm_classes||[]).filter(c=>classAttendanceDue(c,now)).map(c=>c.id).join('|');
+ if(key!==lastAttendanceMinute){lastAttendanceMinute=key;render()}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshAttendancePrompt()});
