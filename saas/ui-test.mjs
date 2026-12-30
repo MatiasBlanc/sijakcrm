@@ -488,17 +488,28 @@ assert.ok(vm.runInContext("importRecord('classes',{name:'Adulto',day:'01/01/2000
 assert.equal(vm.runInContext("importRecord('plans',{name:'Plan A',amount:'30.000'},{}).item.amount",context),30000);
 console.log('OK: universal tables, header selection, amounts, locale dates, outgoing movements and invalid rows.');
 
-// Secondary actions are grouped in Más instead of occupying the dashboard.
-// Existing community and assistant event handlers remain the single entry points.
+// Contextual actions stay in their operational module, leaving Inicio and Más uncluttered.
 vm.runInContext(`me={email:'test@example.invalid',memberships:[{role:'owner',academies:{id:'c',name:'Demo'}}]};academy='c';dash={academy:{id:'c',name:'Demo',paid_until:'2099-01-01'},crm_students:[{id:'s',name:'Ana',email:'a@example.invalid'}],crm_plans:[],crm_classes:[],crm_bookings:[],crm_subscriptions:[],crm_payments:[],dues:[],assignments:[]};uiDetail=null;morePage=null;tab='Inicio';render()`,context);
 assert.doesNotMatch(app.innerHTML,/data-community=|data-ask|ask-entry/);
 assert.match(app.innerHTML,/Cobrado este mes/);
 vm.runInContext('tab="Más";render()',context);
-for(const entry of ['data-ask','data-community="import"','data-community="inbox"','data-community="sheet"','data-community="reports"','data-page="portal"','data-page="membership"'])assert.ok(app.innerHTML.includes(entry),entry);
+for(const entry of ['data-ask','data-community="inbox"','data-page="portal"','data-page="membership"'])assert.ok(app.innerHTML.includes(entry),entry);
+assert.doesNotMatch(app.innerHTML,/data-community="(?:import|launch|sheet|reports)"/);
 assert.equal((app.innerHTML.match(/data-action="tab"/g)||[]).length,5);
-assert.doesNotMatch(app.innerHTML,/data-community="launch"/);
-vm.runInContext('dash.crm_students=[];render()',context);assert.match(app.innerHTML,/data-community="launch"/);
-vm.runInContext('dash.academy.paid_until="2000-01-01";render()',context);assert.doesNotMatch(app.innerHTML,/data-community="(?:import|launch)"/);
-vm.runInContext('me.memberships[0].role="instructor";dash.academy.paid_until="2099-01-01";render()',context);
+vm.runInContext('tab="Alumnos";render()',context);assert.match(app.innerHTML,/class="context-tool" data-community="sheet"/);
+assert.match(app.innerHTML,/data-ui="import-students"/);
+vm.runInContext('tab="Agenda";render()',context);assert.match(app.innerHTML,/data-ui="import-classes"/);
+assert.doesNotMatch(app.innerHTML,/Importar clases o asistencia/);
+vm.runInContext('tab="Finanzas";render()',context);assert.match(app.innerHTML,/data-ui="import-transfers"/);
+assert.match(app.innerHTML,/class="ui-row finance-report-row" data-community="reports"/);
+assert.doesNotMatch(app.innerHTML,/Caja, gastos y actividad|Importar cartola o transferencias/);
+assert.match(vm.runInContext('menuStyles.textContent',context),/bottom:calc\(96px/);
+vm.runInContext('var previousUniversalImport=universalImport; var testedModes=[]; universalImport=(mode)=>testedModes.push(mode);uiOpen("import-students");uiOpen("import-classes");uiOpen("import-transfers")',context);
+assert.equal(vm.runInContext('testedModes.join(",")',context),'students,classes,transfers');
+vm.runInContext('dash.academy.paid_until="2000-01-01";render();uiOpen("import-transfers")',context);assert.doesNotMatch(app.innerHTML,/data-ui="import-transfers"/);
+assert.equal(vm.runInContext('testedModes.length',context),3);
+vm.runInContext('dash.crm_students=[];dash.academy.paid_until="2099-01-01";tab="Más";morePage="academy";render()',context);assert.match(app.innerHTML,/data-community="launch"/);
+vm.runInContext('me.memberships[0].role="instructor";morePage=null;render();uiOpen("import-students");universalImport=previousUniversalImport',context);
 assert.match(app.innerHTML,/data-ask/);assert.doesNotMatch(app.innerHTML,/data-community="(?:import|launch|inbox|sheet|reports)"/);
-console.log("OK: clean dashboard, grouped tools, paid access and manager permissions.");
+assert.equal(vm.runInContext('testedModes.length',context),3);
+console.log("OK: contextual tools, three import routes, clean navigation, accessible FAB and permissions.");
