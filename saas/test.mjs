@@ -346,7 +346,7 @@ console.log('OK: checkout embebido, consentimiento, precio de servidor, acceso p
 {
  const orig=globalThis.fetch;let requestBody;const testEnv={...env,SUPABASE_URL:'https://example.invalid',SUPABASE_PUBLISHABLE_KEY:'test'};
  try{
-  globalThis.fetch=async(url,opt)=>{assert.match(String(url),/\/rest\/v1\/rpc\/crm_portal_public$/);requestBody=JSON.parse(opt.body);assert.equal(opt.headers.Authorization,undefined);return Response.json({name:'Academia Demo',classes:[]})};
+  globalThis.fetch=async(url,opt)=>{assert.match(String(url),/\/rest\/v1\/rpc\/crm_portal_gallery$/);requestBody=JSON.parse(opt.body);assert.equal(opt.headers.Authorization,undefined);return Response.json({name:'Academia Demo',classes:[]})};
   let result=await worker.fetch(new Request(env.APP_ORIGIN+'/api/portal/public?slug=academia-demo'),testEnv);assert.equal(result.status,200);assert.deepEqual(requestBody,{p_action:'read',p_data:{slug:'academia-demo'}});
   result=await worker.fetch(new Request(env.APP_ORIGIN+'/api/portal/public?slug=INVALID'),testEnv);assert.equal(result.status,404);
   result=await worker.fetch(new Request(env.APP_ORIGIN+'/api/portal/public',{method:'POST',headers:{origin:'https://other.invalid','content-type':'application/json'},body:'{}'}),testEnv);assert.equal(result.status,403);

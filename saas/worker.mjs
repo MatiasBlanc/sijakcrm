@@ -5,7 +5,7 @@ const text=(x,max=120)=>{if(typeof x!=="string"||!x.trim()||x.length>max)fail(40
 const email=x=>{x=text(x,254).toLowerCase();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x))fail(400,"Correo inválido");return x};
 const birthDate=x=>{if(x===undefined||x===null||x==="")return null;const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Santiago",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());if(typeof x!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(x)||x>today||x.slice(0,4)==="0000")fail(400,"Fecha de nacimiento inválida");const d=new Date(x+"T00:00:00Z");if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==x)fail(400,"Fecha de nacimiento inválida");return x};
 const positive=(x,max)=>{if(!Number.isInteger(x)||x<1||x>max)fail(400,"Cantidad inválida");return x};
-const reqBody=async r=>{if(!r.headers.get("content-type")?.includes("application/json"))fail(415,"Se requiere JSON");let b=await r.text();if(b.length>(new URL(r.url).pathname==="/api/students/import"?160000:new URL(r.url).pathname==="/api/universal-import"?160000:new URL(r.url).pathname==="/api/portal/manage"?40000:new URL(r.url).pathname==="/api/match-transfers"?48000:["/api/academies","/api/academies/edit"].includes(new URL(r.url).pathname)?32768:16384))fail(413,"Solicitud demasiado grande");try{return JSON.parse(b)}catch{fail(400,"JSON inválido")}};
+const reqBody=async r=>{if(!r.headers.get("content-type")?.includes("application/json"))fail(415,"Se requiere JSON");let b=await r.text();if(b.length>(new URL(r.url).pathname==="/api/students/import"?160000:new URL(r.url).pathname==="/api/universal-import"?160000:new URL(r.url).pathname==="/api/portal/manage"?400000:new URL(r.url).pathname==="/api/match-transfers"?48000:["/api/academies","/api/academies/edit"].includes(new URL(r.url).pathname)?32768:16384))fail(413,"Solicitud demasiado grande");try{return JSON.parse(b)}catch{fail(400,"JSON inválido")}};
 const enc=new TextEncoder(),dec=new TextDecoder(),b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))),unb64=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
 const required=(e,n)=>{if(!e[n])fail(503,"Integración sin configurar: "+n);return e[n]};
 async function seal(e,v){const k=await crypto.subtle.importKey("raw",unb64(required(e,"TOKEN_ENCRYPTION_KEY")),"AES-GCM",false,["encrypt"]);const iv=crypto.getRandomValues(new Uint8Array(12));return b64(iv)+"."+b64(await crypto.subtle.encrypt({name:"AES-GCM",iv},k,enc.encode(JSON.stringify(v))))}
@@ -242,7 +242,7 @@ async function route(e,r){const u=new URL(r.url),path=u.pathname,m=r.method;
   let allowed,subject;
   if(b.academy_id){const user=await getUser(e,r);const {m:member}=await tenant(e,user,b.academy_id,false,true);allowed=["help","schedule","price","absence",...(["owner","admin"].includes(member.role)?["debt","receipt","card"]:[])];subject="user:"+user.id}
   else{const slug=String(b.slug||"");if(!/^[a-z0-9][a-z0-9-]{2,59}$/.test(slug))fail(404,"Página no disponible");
-   const v=await call(required(e,"SUPABASE_URL")+"/rest/v1/rpc/crm_portal_public",{method:"POST",headers:{apikey:required(e,"SUPABASE_PUBLISHABLE_KEY"),"Content-Type":"application/json"},body:JSON.stringify({p_action:"read",p_data:{slug}})});
+   const v=await call(required(e,"SUPABASE_URL")+"/rest/v1/rpc/"+(m==="GET"?"crm_portal_gallery":"crm_portal_public"),{method:"POST",headers:{apikey:required(e,"SUPABASE_PUBLISHABLE_KEY"),"Content-Type":"application/json"},body:JSON.stringify({p_action:"read",p_data:{slug}})});
    if(!v||v.error)fail(404,"Página no disponible");allowed=["help","schedule","reserve","price","contact"];subject="public:"+(r.headers.get("cf-connecting-ip")||"unknown")
   }
   if(!e.SIJAK_ASSISTANT)return json({engine:"local"});
@@ -259,7 +259,7 @@ async function route(e,r){const u=new URL(r.url),path=u.pathname,m=r.method;
   const b=m==="GET"?{slug:u.searchParams.get("slug")}:await reqBody(r);
   const slug=String(b.slug||"");if(!/^[a-z0-9][a-z0-9-]{2,59}$/.test(slug))fail(404,"Página no disponible.");
   const data=m==="GET"?{slug}:{slug,class_id:uuid(b.class_id)?b.class_id:fail(400,"Clase inválida"),name:text(b.name),email:email(b.email),phone:b.phone?text(b.phone,30):"",consent:b.consent===true};
-  const v=await call(required(e,"SUPABASE_URL")+"/rest/v1/rpc/crm_portal_public",{method:"POST",headers:{apikey:required(e,"SUPABASE_PUBLISHABLE_KEY"),"Content-Type":"application/json"},body:JSON.stringify({p_action:m==="GET"?"read":"request",p_data:data})});
+  const v=await call(required(e,"SUPABASE_URL")+"/rest/v1/rpc/"+(m==="GET"?"crm_portal_gallery":"crm_portal_public"),{method:"POST",headers:{apikey:required(e,"SUPABASE_PUBLISHABLE_KEY"),"Content-Type":"application/json"},body:JSON.stringify({p_action:m==="GET"?"read":"request",p_data:data})});
   if(v?.error)fail(m==="GET"?404:400,v.error);return json(v,m==="POST"?201:200);
  }
  if(path==="/api/mp/webhook"&&m==="POST")return webhook(e,r);
@@ -329,7 +329,7 @@ async function route(e,r){const u=new URL(r.url),path=u.pathname,m=r.method;
  }
  if(path==="/api/match-transfers"&&m==="POST"){const b=await reqBody(r);if(!uuid(b.academy_id)||!Array.isArray(b.items)||!b.items.length||b.items.length>200||b.items.some(x=>!x||!uuid(x.id)||!uuid(x.student)||!Number.isSafeInteger(x.amount)||x.amount<=0||!/^[0-9a-f]{64}$/.test(x.key)))fail(400,"Movimientos inválidos.");return json(await userRpc("crm_match_transfers","confirm",b))}
  if(path==="/api/launch"&&m==="POST"){const b=await reqBody(r);if(!uuid(b.academy_id))fail(400,"Academia inválida");return json(await userRpc("crm_launch","launch",b),201)}
- if(path==="/api/portal/manage"&&m==="POST"){const b=await reqBody(r);if(!uuid(b.academy_id)||!["list","save","accept","reject"].includes(b.action))fail(400,"Solicitud inválida");return json(await userRpc("crm_portal_manage",b.action,b))}
+ if(path==="/api/portal/manage"&&m==="POST"){const b=await reqBody(r);if(!uuid(b.academy_id)||!["list","save","accept","reject"].includes(b.action))fail(400,"Solicitud inválida");return json(await userRpc(["list","save"].includes(b.action)?"crm_portal_gallery":"crm_portal_manage",b.action,b))}
  if(path==="/api/onboarding/status"&&m==="GET")return json(await userRpc("crm_onboarding","status"));
  if(path==="/api/onboarding/academy"&&m==="POST"){const b=await reqBody(r);return json(await userRpc("crm_onboarding","owner",{name:text(b.name),city:text(b.city,100),phone:b.contact_phone||"",referral_code:b.referral_code||""}),201)}
  if(path==="/api/onboarding/join"&&m==="POST"){const b=await reqBody(r);return json(await userRpc("crm_onboarding","join",{code:text(b.code,32)}))}

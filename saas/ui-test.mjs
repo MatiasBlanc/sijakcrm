@@ -601,3 +601,12 @@ assert.equal(navigation.sidebarButtons.find(b=>b.dataset.sidebarItem==='account'
 desktopMedia.matches=false;desktopMedia.onChange();
 assert.equal(navigation.buttons.length,5);
 console.log('OK: sidebar completo, links directos, selección, colapso accesible y navegación móvil conservada.');
+
+const galleryView=vm.runInContext(`portalPage({name:'Club de prueba',disciplines:['Taekwon-Do'],photos:['data:image/webp;base64,AAAA','data:image/png;base64,AAAA','data:image/webp;base64,BBBB','data:image/webp;base64,CCCC'],classes:[]},'club-demo')`,context);
+assert.equal((galleryView.match(/data-view-club-photo/g)||[]).length,3);
+assert.match(galleryView,/club-gallery-3/);
+assert.doesNotMatch(vm.runInContext(`portalGallery({name:'Demo',photos:[],cover:'data:image/png;base64,AAAA'})`,context),/club-photo/);
+assert.match(vm.runInContext(`portalGallery({name:'Demo',cover:'data:image/png;base64,AAAA'})`,context),/club-gallery-1/);
+assert.equal((vm.runInContext(`galleryFields({photos:[]})`,context).match(/data-photo-choose/g)||[]).length,3);
+assert.equal(vm.runInContext(`portalPhotoSrc('javascript:alert(1)')`,context),'');
+console.log('OK: three-photo gallery, legacy cover fallback, explicit removal, and safe photo sources.');

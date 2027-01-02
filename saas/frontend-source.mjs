@@ -10,6 +10,7 @@ export const frontendParts = [
   "frontend-06-referrals-1.part",
   "frontend-07-brand-1.part",
   "frontend-07-brand-2.part",
+  "frontend-08-gallery.part",
   "frontend-08-public-portal-1.part",
   "frontend-08-public-portal-2.part",
   "frontend-09-import-1.part",
