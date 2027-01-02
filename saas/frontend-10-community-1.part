@@ -52,5 +52,7 @@ const studentViewGesture=(dx,dy)=>Math.abs(dy)>=28&&Math.abs(dy)>Math.abs(dx)*1.
 const currentStudentView=()=>studentView??(desktopWorkspace.matches?'table':'list');
 function toggleStudentView(){studentView=currentStudentView()==='list'?'table':'list';render()}
 desktopWorkspace.addEventListener('change',()=>{
- if(me&&dash&&tab==='Alumnos'&&!uiDetail&&studentView===null)render();
+ if(!me||!dash||uiDetail)return;
+ if(desktopWorkspace.matches&&tab==='Más'&&!morePage){morePage='academy';render();return}
+ if(tab==='Alumnos'&&studentView===null)render();
 });

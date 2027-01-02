@@ -1,25 +1,44 @@
 const desktopStyles=document.createElement('style');
 desktopStyles.textContent=`
-.desktop-add-label{display:none}
+.desktop-add-label,.workspace-brand,.sidebar-more{display:none}
 .home-layout,.home-tasks,.home-schedule,.home-pending,.agenda-layout,.finance-layout,.finance-overview-column{display:contents}
 
 @media(min-width:960px){
- body.signed-in{--workspace-gutter:clamp(24px,3vw,48px);--workspace-gap:clamp(20px,2.4vw,36px)}
- body.signed-in > header{padding:12px max(var(--workspace-gutter),calc((100vw - 1440px) / 2 + var(--workspace-gutter)));background:#fff}
- body.signed-in > main{display:grid;grid-template-columns:clamp(174px,16vw,220px) minmax(0,1fr);grid-template-rows:auto 1fr;column-gap:var(--workspace-gap);align-items:start;max-width:1440px;padding:28px var(--workspace-gutter) 48px}
- body.signed-in #status{grid-column:2;grid-row:1}
- body.signed-in #app{grid-column:2;grid-row:2;min-width:0}
- body.signed-in #workspace-navigation{grid-column:1;grid-row:1 / span 2;position:sticky;top:20px;max-height:calc(100dvh - 40px);overflow-y:auto}
- body.signed-in .workspace-brand{display:flex;align-items:center;gap:10px;padding:10px 12px 16px;color:var(--carbon);font-weight:600;font-size:15px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
- body.signed-in .workspace-brand svg{width:26px;height:26px;flex:none;color:var(--brand)}
- body.signed-in .workspace-nav{display:grid;gap:2px;align-items:stretch;width:100%;margin:0;padding:8px;border-color:var(--border);border-radius:14px;box-shadow:none;background:transparent}
- body.signed-in .workspace-nav button{justify-content:flex-start;gap:11px;min-height:46px;padding:10px 12px;border-radius:8px;transition:background 0.12s ease,color 0.12s ease,border-color 0.12s ease}
- body.signed-in .workspace-nav button:hover{background:var(--surface);border-color:var(--border-strong)}
- body.signed-in .workspace-nav button.active{background:linear-gradient(90deg,#eaf5cb 0%,#e0edd5 100%);color:var(--carbon);font-weight:750;border-color:#c6ff00;box-shadow:inset 3px 0 0 #c6ff00}
+ body.signed-in{--sidebar-width:252px;--workspace-gutter:clamp(24px,3vw,48px);--workspace-gap:clamp(20px,2.4vw,36px)}
+ body.signed-in:has(#workspace-navigation.sidebar-collapsed){--sidebar-width:76px}
+ body.signed-in > header{margin-left:var(--sidebar-width);padding:12px var(--workspace-gutter);background:#fff}
+ body.signed-in > main{display:block;margin:0 0 0 var(--sidebar-width);max-width:none;min-width:0;padding:28px var(--workspace-gutter) 48px}
+ body.signed-in #app{width:100%;max-width:1440px;min-width:0;margin:0 auto}
+ body.signed-in #status{max-width:1440px;margin-left:auto;margin-right:auto}
+ body.signed-in #workspace-navigation{position:fixed;top:0;bottom:0;left:0;width:var(--sidebar-width);height:100dvh;max-height:none;display:flex;flex-direction:column;background:#fff;border-right:1px solid var(--border);z-index:40;overflow:hidden}
+ body.signed-in .workspace-brand{display:flex;align-items:center;gap:10px;padding:18px 12px 18px 16px;min-height:76px;flex:none;border-bottom:1px solid var(--border);color:var(--carbon)}
+ body.signed-in .sidebar-mark{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;flex:none;background:#141610;color:#c6ff00}
+ body.signed-in .sidebar-mark svg{width:24px;height:24px}
+ body.signed-in .sidebar-academy-logo{width:40px;height:40px;object-fit:cover;border-radius:10px}
+ body.signed-in .sidebar-identity{display:flex;flex:1;min-width:0;flex-direction:column;line-height:1.35}
+ body.signed-in .sidebar-identity strong{font-size:16px;letter-spacing:-.03em}
+ body.signed-in .sidebar-identity span{font-size:12px;color:#595e62;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ body.signed-in .sidebar-toggle{display:grid;place-items:center;width:36px;height:36px;padding:0;flex:none;border:1px solid var(--border);background:#fff;color:var(--carbon);border-radius:8px}
+ body.signed-in .sidebar-toggle:hover{background:var(--surface)}
+ body.signed-in .sidebar-toggle svg{width:20px;height:20px}
+ body.signed-in .workspace-nav{position:static;display:flex;flex-direction:column;align-items:stretch;gap:2px;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;width:100%;max-width:none;margin:0;padding:14px 10px;border:0;border-radius:0;box-shadow:none;background:#fff}
+ body.signed-in .workspace-nav button{display:flex;flex:none;justify-content:flex-start;gap:12px;min-height:44px;padding:10px 12px;border-radius:8px;font-size:14px;transition:background .12s ease,color .12s ease}
+ body.signed-in .workspace-nav button svg{flex:none;width:21px;height:21px}
+ body.signed-in .workspace-nav button:hover{background:#f2f3ee}
+ body.signed-in .workspace-nav button.active{background:#edf6d4;color:#141610;font-weight:750;box-shadow:inset 3px 0 0 #c6ff00}
  body.signed-in .workspace-nav button.active svg{background:none;margin:0;padding:0;box-sizing:border-box;color:#176b3a}
- body.signed-in .workspace-nav button:focus-visible{outline:2px solid var(--carbon);outline-offset:-2px}
- body.signed-in .workspace-nav button span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-
+ body.signed-in .workspace-nav button:focus-visible,.sidebar-toggle:focus-visible{outline:2px solid #141610;outline-offset:-2px}
+ body.signed-in .workspace-nav button span{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ body.signed-in .workspace-nav .mobile-more{display:none}
+ body.signed-in .sidebar-more{display:flex;flex-direction:column;gap:2px;border-top:1px solid var(--border);margin-top:14px;padding-top:12px}
+ body.signed-in .sidebar-more h2{font-size:12px;font-weight:650;color:#62665e;margin:0 12px 6px}
+ body.signed-in #workspace-navigation.sidebar-collapsed .workspace-brand{flex-direction:column;gap:8px;padding:14px 8px}
+ body.signed-in #workspace-navigation.sidebar-collapsed .sidebar-identity,body.signed-in #workspace-navigation.sidebar-collapsed .workspace-nav button span,body.signed-in #workspace-navigation.sidebar-collapsed .sidebar-more h2{display:none}
+ body.signed-in #workspace-navigation.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
+ body.signed-in #workspace-navigation.sidebar-collapsed .workspace-nav{padding:10px}
+ body.signed-in #workspace-navigation.sidebar-collapsed .workspace-nav button{justify-content:center;padding:10px}
+ body.signed-in #workspace-navigation.sidebar-collapsed .sidebar-more{margin-top:10px;padding-top:10px}
+ body.signed-in .more-heading.sidebar-root-page .more-back{display:none}
  body.signed-in .page-heading{margin-bottom:22px}
  body.signed-in .page-heading h1{font-size:36px}
  body.signed-in .ui-add-menu{width:auto}

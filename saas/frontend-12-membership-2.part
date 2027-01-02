@@ -2,7 +2,7 @@
 
  return moreMenu(d,paid)
 }
-const moreHeading=()=>'<div class="more-heading"><button class="more-back" type="button" aria-label="Volver" data-action="more-back">'+navIcon("M15 18l-6-6 6-6")+'</button><h1>'+moreItems[morePage].title+'</h1></div>';
+const moreHeading=()=>'<div class="more-heading'+(['plans','cards','billingHistory'].includes(morePage)?'':' sidebar-root-page')+'"><button class="more-back" type="button" aria-label="Volver" data-action="more-back">'+navIcon("M15 18l-6-6 6-6")+'</button><h1>'+moreItems[morePage].title+'</h1></div>';
 
 
 // Mobile-first operational workspace; billing authorization remains server-side.

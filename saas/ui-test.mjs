@@ -15,10 +15,15 @@ const navigation={
    button.classList={toggle:(_,active)=>{button.active=active}};
    return button;
   });
-  this._brand=value.includes('.academy-name')?{innerHTML:''}:null;
+  this.sidebarButtons=[...value.matchAll(/data-sidebar-item="([^"]+)"/g)].map(([,sidebarItem])=>{
+   const button={dataset:{sidebarItem},setAttribute(name,val){this[name]=val},removeAttribute(name){delete this[name]}};
+   button.classList={toggle:(_,active)=>{button.active=active}};
+   return button;
+  });
+  this.toggle={setAttribute(name,val){this[name]=val}};
  },
- querySelector(sel){return sel==='.academy-name'?this._brand:null},
- querySelectorAll(){return this.buttons},
+ querySelector(sel){return sel==='[data-action="sidebar-toggle"]'?this.toggle:null},
+ querySelectorAll(sel){return sel==='[data-sidebar-item]'?this.sidebarButtons:this.buttons},
  classList:{toggle(name,isOn){isOn?navClasses.add(name):navClasses.delete(name)},remove(name){navClasses.delete(name)}}
 };
 const desktopMedia={matches:false,addEventListener(type,callback){this.onChange=callback}};
@@ -574,3 +579,25 @@ assert.equal(vm.runInContext('classAttendanceDue({starts_at:"2026-12-29T20:00:00
 assert.equal(vm.runInContext('classAttendanceDue({starts_at:"2026-12-29T20:00:00Z"},Date.parse("2026-12-29T22:00:01Z"))',context),false);
 assert.doesNotMatch(vm.runInContext('moreMenu(dash,true)',context),/SIJAK Chat|Referidos|Actividad/);
 console.log('OK: production flags, focus navigation, attendance window and bounded source modules.');
+
+vm.runInContext(`uiDetail=null;morePage=null;tab='Inicio';render()`,context);
+desktopMedia.matches=true;desktopMedia.onChange();
+assert.match(navigation.markup,/class="sidebar-more" aria-label="Más"/);
+for(const id of ['academy','portal','membership','mp','whatsapp','account'])assert.ok(navigation.sidebarButtons.some(b=>b.dataset.sidebarItem===id),id);
+assert.doesNotMatch(navigation.markup,/data-sidebar-item="(?:invites|chat-inbox|activity-report)"/);
+const stableSidebar=navigation.buttons[0];
+vm.runInContext('toggleWorkspaceSidebar()',context);
+assert.ok(navClasses.has('sidebar-collapsed'));
+assert.equal(navigation.toggle['aria-expanded'],'false');
+vm.runInContext('toggleWorkspaceSidebar()',context);
+assert.ok(!navClasses.has('sidebar-collapsed'));
+assert.equal(navigation.buttons[0],stableSidebar);
+const moreClick={dataset:{action:'more-open',page:'account',sidebar:'true'}};
+for(const l of listeners.filter(x=>x.type==='click'))l.fn({target:{closest(sel){return sel==='[data-action]'?moreClick:null}}});
+assert.equal(vm.runInContext('tab',context),'Más');
+assert.equal(vm.runInContext('morePage',context),'account');
+assert.match(app.innerHTML,/Mi cuenta/);
+assert.equal(navigation.sidebarButtons.find(b=>b.dataset.sidebarItem==='account')['aria-current'],'page');
+desktopMedia.matches=false;desktopMedia.onChange();
+assert.equal(navigation.buttons.length,5);
+console.log('OK: sidebar completo, links directos, selección, colapso accesible y navegación móvil conservada.');

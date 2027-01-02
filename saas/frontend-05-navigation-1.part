@@ -8,22 +8,54 @@ const navPages=[
  ["Más","M5 12h.01 M12 12h.01 M19 12h.01"]
 ];
 const navIcon=path=>'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg>';
+let sidebarCollapsed=false,sidebarSignature='';
+try{sidebarCollapsed=localStorage.getItem('sijak_sidebar_collapsed')==='1'}catch{}
+const sidebarChevron='M15 18l-6-6 6-6';
+function sidebarOptions(){
+ const manager=isManager(),a=dash.academy,paid=Math.max(Date.parse(a.paid_until)||0,Date.parse(a.trial_until)||0)>Date.now();
+ const pages=['academy',...(manager?['portal']:[]),...(productFlags.referrals?['invites']:[]),'membership','mp','whatsapp','account'];
+ return [...pages.map(id=>({id,title:moreItems[id].title,icon:moreItems[id].icon,attrs:'data-action="more-open" data-page="'+id+'"'})),
+  ...(manager&&productFlags.chat?[{id:'chat-inbox',title:'SIJAK Chat',icon:'M4 4h16v12H9l-5 4z M8 8h8 M8 12h5',attrs:'data-action="sidebar-tool" data-key="chat-inbox"'}]:[]),
+  ...(manager&&paid&&productFlags.activity?[{id:'activity-report',title:'Actividad',icon:'M3 3v18h18 M7 17v-5 M12 17V7 M17 17v-8',attrs:'data-action="sidebar-tool" data-key="activity-report"'}]:[])];
+}
+function sidebarButton(item){
+ return '<button type="button" '+item.attrs+' data-sidebar="true" data-sidebar-item="'+item.id+'" aria-label="'+esc(item.title)+'" title="'+esc(item.title)+'">'+navIcon(item.icon)+'<span>'+esc(item.title)+'</span></button>';
+}
+function updateSidebarCollapse(){
+ workspaceNavigation.classList.toggle('sidebar-collapsed',sidebarCollapsed);
+ const toggle=workspaceNavigation.querySelector('[data-action="sidebar-toggle"]');
+ if(toggle){
+  const label=sidebarCollapsed?'Expandir menú':'Contraer menú';
+  toggle.setAttribute('aria-expanded',String(!sidebarCollapsed));
+  toggle.setAttribute('aria-label',label);
+  toggle.setAttribute('title',label);
+ }
+}
+function toggleWorkspaceSidebar(){
+ sidebarCollapsed=!sidebarCollapsed;
+ try{localStorage.setItem('sijak_sidebar_collapsed',sidebarCollapsed?'1':'0')}catch{}
+ updateSidebarCollapse();
+}
 function updateWorkspaceNavigation(){
- if(!workspaceNavigation.firstElementChild){
-  workspaceNavigation.innerHTML='<div class="workspace-brand">'+navIcon('M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4L12 2z')+'<span class="academy-name"></span></div><nav class="workspace-nav" aria-label="Navegación principal">'+navPages.map(([name,path])=>'<button type="button" data-action="tab" data-tab="'+name+'">'+navIcon(path)+'<span>'+tabLabel(name)+'</span></button>').join('')+'</nav>';
+ const a=dash.academy,items=sidebarOptions(),signature=JSON.stringify([a.id,a.name,logoSrc(a.logo_data),items.map(i=>i.id)]);
+ if(!workspaceNavigation.firstElementChild||signature!==sidebarSignature){
+  sidebarSignature=signature;
+  const logo=logoSrc(a.logo_data);
+  const mark=logo?'<img class="sidebar-academy-logo" src="'+esc(logo)+'" alt="">':navIcon('M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4L12 2z');
+  workspaceNavigation.innerHTML='<div class="workspace-brand"><div class="sidebar-mark">'+mark+'</div><div class="sidebar-identity"><strong>SIJAK</strong><span>'+esc(a.name)+'</span></div><button type="button" class="sidebar-toggle" data-action="sidebar-toggle" aria-controls="sidebar-links" aria-label="Contraer menú" aria-expanded="true" title="Contraer menú">'+navIcon(sidebarChevron)+'</button></div><nav id="sidebar-links" class="workspace-nav" aria-label="Navegación principal">'+navPages.map(([name,path])=>'<button type="button"'+(name==='Más'?' class="mobile-more"':'')+' data-action="tab" data-tab="'+name+'" aria-label="'+esc(tabLabel(name))+'" title="'+esc(tabLabel(name))+'">'+navIcon(path)+'<span>'+tabLabel(name)+'</span></button>').join('')+'<section class="sidebar-more" aria-label="Más"><h2><span>Más</span></h2>'+items.map(sidebarButton).join('')+'</section></nav>';
  }
- const academyName=workspaceNavigation.querySelector('.academy-name');
- const dashAcademy=dash?.academy;
- if(academyName&&dashAcademy){
-  const logo=dashAcademy.logo_data?logoSrc(dashAcademy.logo_data):'';
-  academyName.innerHTML=(logo?'<img class="header-academy-logo" src="'+esc(logo)+'" alt="" style="width:26px;height:26px;border-radius:4px;object-fit:cover;">':'')+esc(dashAcademy.name);
- }
+ updateSidebarCollapse();
  workspaceNavigation.classList.toggle('in-detail',Boolean(uiDetail));
  for(const button of workspaceNavigation.querySelectorAll('[data-tab]')){
   const isActive=button.dataset.tab===tab;
   button.classList.toggle('active',isActive);
-  if(isActive)button.setAttribute('aria-current','page');
-  else button.removeAttribute('aria-current');
+  if(isActive)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
+ }
+ const currentMore=['plans','cards','billingHistory'].includes(morePage)?'membership':morePage;
+ for(const button of workspaceNavigation.querySelectorAll('[data-sidebar-item]')){
+  const active=uiDetail?.key===button.dataset.sidebarItem||tab==='Más'&&currentMore===button.dataset.sidebarItem;
+  button.classList.toggle('active',active);
+  if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
  }
 }
 const actionPanel=(label,content)=>'<details class="action-panel"><summary><span aria-hidden="true">＋</span> '+label+'<span class="action-chevron" aria-hidden="true">⌄</span></summary><div class="action-content">'+content+'</div></details>';
