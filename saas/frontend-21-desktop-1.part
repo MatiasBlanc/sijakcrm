@@ -10,12 +10,15 @@ desktopStyles.textContent=`
  body.signed-in #status{grid-column:2;grid-row:1}
  body.signed-in #app{grid-column:2;grid-row:2;min-width:0}
  body.signed-in #workspace-navigation{grid-column:1;grid-row:1 / span 2;position:sticky;top:20px;max-height:calc(100dvh - 40px);overflow-y:auto}
- body.signed-in .workspace-nav{display:grid;gap:4px;align-items:stretch;width:100%;margin:0;padding:8px;border-color:var(--border);border-radius:14px;box-shadow:none}
- body.signed-in .workspace-nav button{justify-content:flex-start;gap:11px;min-height:46px;padding:10px 12px;border-radius:8px}
- body.signed-in .workspace-nav button:hover{background:var(--surface)}
- body.signed-in .workspace-nav button.active{background:#eaf5cb;color:var(--carbon);font-weight:750}
- body.signed-in .workspace-nav button.active svg{background:none;margin:0;padding:0;box-sizing:border-box}
+ body.signed-in .workspace-brand{display:flex;align-items:center;gap:10px;padding:10px 12px 16px;color:var(--carbon);font-weight:600;font-size:15px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ body.signed-in .workspace-brand svg{width:26px;height:26px;flex:none;color:var(--brand)}
+ body.signed-in .workspace-nav{display:grid;gap:2px;align-items:stretch;width:100%;margin:0;padding:8px;border-color:var(--border);border-radius:14px;box-shadow:none;background:transparent}
+ body.signed-in .workspace-nav button{justify-content:flex-start;gap:11px;min-height:46px;padding:10px 12px;border-radius:8px;transition:background 0.12s ease,color 0.12s ease,border-color 0.12s ease}
+ body.signed-in .workspace-nav button:hover{background:var(--surface);border-color:var(--border-strong)}
+ body.signed-in .workspace-nav button.active{background:linear-gradient(90deg,#eaf5cb 0%,#e0edd5 100%);color:var(--carbon);font-weight:750;border-color:#c6ff00;box-shadow:inset 3px 0 0 #c6ff00}
+ body.signed-in .workspace-nav button.active svg{background:none;margin:0;padding:0;box-sizing:border-box;color:#176b3a}
  body.signed-in .workspace-nav button:focus-visible{outline:2px solid var(--carbon);outline-offset:-2px}
+ body.signed-in .workspace-nav button span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
  body.signed-in .page-heading{margin-bottom:22px}
  body.signed-in .page-heading h1{font-size:36px}

@@ -15,7 +15,9 @@ const navigation={
    button.classList={toggle:(_,active)=>{button.active=active}};
    return button;
   });
+  this._brand=value.includes('.academy-name')?{innerHTML:''}:null;
  },
+ querySelector(sel){return sel==='.academy-name'?this._brand:null},
  querySelectorAll(){return this.buttons},
  classList:{toggle(name,isOn){isOn?navClasses.add(name):navClasses.delete(name)},remove(name){navClasses.delete(name)}}
 };
