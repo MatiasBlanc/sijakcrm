@@ -49,4 +49,8 @@ function exportStudents(csv=false){
 }
 const studentNormalize=v=>String(v||'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLocaleLowerCase('es');
 const studentViewGesture=(dx,dy)=>Math.abs(dy)>=28&&Math.abs(dy)>Math.abs(dx)*1.35;
-function toggleStudentView(){studentView=studentView==='list'?'table':'list';render()}
+const currentStudentView=()=>studentView??(desktopWorkspace.matches?'table':'list');
+function toggleStudentView(){studentView=currentStudentView()==='list'?'table':'list';render()}
+desktopWorkspace.addEventListener('change',()=>{
+ if(me&&dash&&tab==='Alumnos'&&!uiDetail&&studentView===null)render();
+});

@@ -7,7 +7,7 @@ const moreHeading=()=>'<div class="more-heading"><button class="more-back" type=
 
 // Mobile-first operational workspace; billing authorization remains server-side.
 const STUDENT_PAGE_SIZE=30;
-let studentPage=0,studentView="list",viewGesture=null;
+let studentPage=0,studentView=null,viewGesture=null;
 let uiDetail=null,studentSearch='',agendaMode='Semana',agendaDay='',financeMonth='',sessionView='Lista';
 const monthShift=(m,n)=>{const d=new Date(m+'-01T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+n);return d.toISOString().slice(0,7)};
 const uiButton=(label,key,id='')=>'<button type="button" class="ui-primary" data-ui="'+key+'" data-id="'+esc(id)+'">'+label+'</button>';

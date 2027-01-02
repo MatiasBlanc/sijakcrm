@@ -4,10 +4,24 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 const app={innerHTML:"",addEventListener(){},querySelectorAll(){return[]},querySelector(){return null}};
 const account={innerHTML:""},status={textContent:""},academy={value:""};
-const classes=new Set();
+const classes=new Set(),navClasses=new Set();
 const listeners=[];
-const document={createElement(){return{}},head:{append(){}},querySelector(s){return {'#app':app,'#status':status,'#account':account,'#academy':academy}[s]},addEventListener(type,fn,capture){listeners.push({type,fn,capture})},body:{classList:{add(s){classes.add(s)},remove(s){classes.delete(s)}}}};
-const context=vm.createContext({document,Intl,Date,URL,console,clearInterval,setInterval,window:{innerWidth:390,scrollTo(){}}});
+const navigation={
+ get firstElementChild(){return this.buttons?.[0]},
+ set innerHTML(value){
+  this.markup=value;
+  this.buttons=[...value.matchAll(/data-tab="([^"]+)"/g)].map(([,tab])=>{
+   const button={dataset:{tab},setAttribute(name,val){this[name]=val},removeAttribute(name){delete this[name]}};
+   button.classList={toggle:(_,active)=>{button.active=active}};
+   return button;
+  });
+ },
+ querySelectorAll(){return this.buttons},
+ classList:{toggle(name,isOn){isOn?navClasses.add(name):navClasses.delete(name)},remove(name){navClasses.delete(name)}}
+};
+const desktopMedia={matches:false,addEventListener(type,callback){this.onChange=callback}};
+const document={createElement(){return{}},head:{append(){}},querySelector(s){return {'#app':app,'#status':status,'#account':account,'#academy':academy,'#workspace-navigation':navigation}[s]},addEventListener(type,fn,capture){listeners.push({type,fn,capture})},body:{classList:{add(s){classes.add(s)},remove(s){classes.delete(s)}}}};
+const context=vm.createContext({document,Intl,Date,URL,console,clearInterval,setInterval,window:{innerWidth:390,scrollTo(){},matchMedia(){return desktopMedia}}});
 const source=assembleFrontend().replace(/setInterval\(refreshAttendancePrompt,15000\);\s*start\(\);\s*$/,'');
 vm.runInContext(source,context);
 assert.ok(vm.runInContext('Object.values(productFlags).every(x=>!x)',context));
@@ -17,11 +31,16 @@ me={email:'test@example.invalid',price:15000,memberships:[{role:'owner',academie
 dash={academy:{id:'a',name:'Academia demo',paid_until:'2099-01-01',disciplines:['Taekwon-Do ITF','Boxeo']},crm_students:[],crm_plans:[],crm_classes:[],crm_bookings:[],crm_subscriptions:[],crm_payments:[],connected:false};
 render()
 `,context);
-assert.equal((app.innerHTML.match(/data-action="tab"/g)||[]).length,5);
-assert.match(app.innerHTML,/Navegación principal/);assert.match(app.innerHTML,/data-tab="Inicio" class="active" aria-current="page"/);
+assert.equal(navigation.buttons.length,5);
+assert.match(navigation.markup,/Navegación principal/);
+const homeNavButton=navigation.buttons[0];
+assert.equal(homeNavButton['aria-current'],'page');assert.ok(homeNavButton.active);
 assert.match(account.innerHTML,/Cambiar academia/);assert.equal(academy.value,'a');assert.ok(classes.has('signed-in'));
-vm.runInContext('tab="Alumnos";render()',context);assert.match(app.innerHTML,/Añadir alumno/);assert.doesNotMatch(app.innerHTML,/<form/);vm.runInContext('uiDetail={key:"new-student"};render()',context);assert.match(app.innerHTML,/data-form="students"/);assert.doesNotMatch(app.innerHTML,/workspace-nav/);vm.runInContext('uiDetail=null',context);
-vm.runInContext('tab="Agenda";render()',context);assert.match(app.innerHTML,/Añadir a la agenda/);assert.match(app.innerHTML,/data-ui="new-event"/);assert.doesNotMatch(app.innerHTML,/<form/);for(const [key,form] of [["new-class","classes"],["book","book"]]){vm.runInContext(`uiDetail={key:"${key}"};render()`,context);assert.ok(app.innerHTML.includes('data-form="'+form+'"'));assert.doesNotMatch(app.innerHTML,/workspace-nav/)}vm.runInContext('uiDetail=null',context);
+vm.runInContext('tab="Alumnos";render()',context);assert.match(app.innerHTML,/Añadir alumno/);assert.doesNotMatch(app.innerHTML,/<form/);vm.runInContext('uiDetail={key:"new-student"};render()',context);assert.match(app.innerHTML,/data-form="students"/);assert.ok(navClasses.has('in-detail'));
+assert.equal(navigation.buttons[0],homeNavButton);assert.equal(homeNavButton['aria-current'],undefined);
+assert.deepEqual(navigation.buttons.filter(b=>b['aria-current']==='page').map(b=>b.dataset.tab),['Alumnos']);
+vm.runInContext('uiDetail=null',context);
+vm.runInContext('tab="Agenda";render()',context);assert.match(app.innerHTML,/Añadir a la agenda/);assert.match(app.innerHTML,/data-ui="new-event"/);assert.doesNotMatch(app.innerHTML,/<form/);for(const [key,form] of [["new-class","classes"],["book","book"]]){vm.runInContext(`uiDetail={key:"${key}"};render()`,context);assert.ok(app.innerHTML.includes('data-form="'+form+'"'));assert.ok(navClasses.has('in-detail'))}vm.runInContext('uiDetail=null',context);
 vm.runInContext('uiDetail={key:"new-class"};render()',context);assert.match(app.innerHTML,/Programar clases/);assert.match(app.innerHTML,/id="repeat-weekly"/);assert.match(app.innerHTML,/name="repeat_days"/);assert.match(app.innerHTML,/name="repeat_until"/);
 const weekly=JSON.parse(vm.runInContext('JSON.stringify(weeklyOccurrences("2027-01-04T18:00","2027-01-15",[1,3,5]))',context));assert.equal(weekly.length,6);assert.ok(weekly.every(value=>{const date=new Date(value);return [1,3,5].includes(date.getDay())&&date.getHours()===18}));const maxWeekly=vm.runInContext('(()=>{try{weeklyOccurrences("2027-01-04T18:00","2027-06-01",[0,1,2,3,4,5,6]);return ""}catch(error){return error.message}})()',context);assert.match(maxWeekly,/máximo de 100 clases/);
 const invalidWeekly=vm.runInContext('(()=>{try{weeklyOccurrences("2027-01-04T18:00","2028-01-10",[1]);return ""}catch(error){return error.message}})()',context);assert.match(invalidWeekly,/un año/);vm.runInContext('uiDetail=null;render()',context);
@@ -47,10 +66,10 @@ vm.runInContext('tab="Más";morePage="invites";refMode="student";refData={campai
 assert.match(app.innerHTML,/Configurar campaña/);assert.doesNotMatch(app.innerHTML,/<form/);assert.match(app.innerHTML,/Código QR de invitación/);
 assert.match(app.innerHTML,/student_ref=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/);
 assert.match(app.innerHTML,/Los importes, descuentos y cobros reales no se modifican/);
-assert.equal((app.innerHTML.match(/data-action="tab"/g)||[]).length,5);
+assert.equal(navigation.buttons.length,5);
 vm.runInContext('tab="Más";morePage="invites";refMode="academy";refData={codes:[{code:"b".repeat(32)}],history:[]};selectedCode="b".repeat(32);render()',context);
 assert.match(app.innerHTML,/50% de su primera cuota/);assert.match(app.innerHTML,/<h1>Referidos<\/h1>/);assert.match(app.innerHTML,/aria-label="Tipo de referidos"/);assert.doesNotMatch(app.innerHTML,/class="?card/);assert.doesNotMatch(app.innerHTML,/<(?:form|input|select)\b/);assert.match(app.innerHTML,/aria-label="Volver"/);assert.match(app.innerHTML,/\?ref=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/);
-assert.equal((app.innerHTML.match(/data-action="tab"/g)||[]).length,5);
+assert.equal(navigation.buttons.length,5);
 console.log('OK: referidos centralizados en Más, QR/enlaces y aviso de descuentos desactivados.');
 vm.runInContext('refMode=null;morePage=null;tab="Inicio";dash.academy.paid_until="2000-01-01";render()',context);
 assert.match(app.innerHTML,/Membresía pendiente/);
@@ -245,7 +264,7 @@ assert.match(app.innerHTML,/<details class="ui-add-menu"><summary/);
 assert.match(app.innerHTML,/data-ui="new-student" aria-label="Crear"[^>]*><svg/);
 assert.match(app.innerHTML,/data-ui="import-students" aria-label="Importar"[^>]*><svg/);
 assert.match(app.innerHTML,/<span>Importar<\/span>/);assert.match(app.innerHTML,/<span>Crear<\/span>/);assert.ok(app.innerHTML.indexOf('data-ui="import-students"')<app.innerHTML.indexOf('data-ui="new-student"'));
-assert.match(app.innerHTML,/workspace-nav/);
+assert.ok(!navClasses.has('in-detail'));
 vm.runInContext(`tab="Agenda";agendaMode="Semana";agendaDay="2027-01-16";dash.events=[{id:"ev1",name:"Copa de verano",event_type:"championship",starts_at:"2027-01-16T15:00:00Z",location:"Gimnasio"},{id:"ev2",name:"Examen de grado",event_type:"exam",starts_at:"2027-01-17T15:00:00Z"},{id:"ev3",name:"Seminario técnico",event_type:"seminar",starts_at:"2027-01-19T15:00:00Z"}];dash.crm_classes=[{id:"class1",name:"Infantil",starts_at:"2027-01-16T14:00:00Z",capacity:10}];render()`,context);
 assert.match(app.innerHTML,/Copa de verano/);assert.match(app.innerHTML,/Campeonato/);assert.match(app.innerHTML,/Examen de grado/);assert.doesNotMatch(app.innerHTML,/Seminario técnico/);
 assert.ok(app.innerHTML.indexOf("Infantil")<app.innerHTML.indexOf("Copa de verano"));
@@ -498,8 +517,19 @@ assert.match(app.innerHTML,/Cobrado este mes/);
 vm.runInContext('tab="Más";render()',context);
 for(const entry of ['data-ui="activity-report"','data-community="inbox"','data-page="portal"','data-page="membership"'])assert.ok(app.innerHTML.includes(entry),entry);
 assert.doesNotMatch(app.innerHTML,/data-community="(?:import|launch|sheet|reports)"/);
-assert.equal((app.innerHTML.match(/data-action="tab"/g)||[]).length,5);
-vm.runInContext('tab="Alumnos";studentSearch="";render()',context);assert.match(app.innerHTML,/student-view-toggle/);assert.match(app.innerHTML,/Vista actual: Lista/);assert.doesNotMatch(app.innerHTML,/<small>Vista<\/small>/);assert.match(app.innerHTML,/<strong>Lista<\/strong>/);vm.runInContext("toggleStudentView()",context);assert.match(app.innerHTML,/<table class="student-table"/);assert.match(app.innerHTML,/data-ui="student-detail" data-id="s"/);assert.match(app.innerHTML,/Exportar Excel/);assert.equal(vm.runInContext("studentViewGesture(8,-40)&&studentViewGesture(0,40)&&!studentViewGesture(60,20)",context),true);vm.runInContext("toggleStudentView()",context);assert.match(app.innerHTML,/data-student-card/);
+assert.equal(navigation.buttons.length,5);
+vm.runInContext('tab="Alumnos";studentSearch="";studentView=null;render()',context);
+assert.match(app.innerHTML,/data-student-card/);
+desktopMedia.matches=true;desktopMedia.onChange();
+assert.match(app.innerHTML,/<table class="student-table"/);
+assert.match(app.innerHTML,/Vista actual: Tabla/);
+desktopMedia.matches=false;desktopMedia.onChange();
+assert.match(app.innerHTML,/data-student-card/);
+vm.runInContext("toggleStudentView()",context);
+desktopMedia.matches=true;desktopMedia.onChange();
+desktopMedia.matches=false;desktopMedia.onChange();vm.runInContext('render()',context);
+assert.match(app.innerHTML,/<table class="student-table"/);
+vm.runInContext('studentView=null;render()',context);assert.match(app.innerHTML,/student-view-toggle/);assert.match(app.innerHTML,/Vista actual: Lista/);assert.doesNotMatch(app.innerHTML,/<small>Vista<\/small>/);assert.match(app.innerHTML,/<strong>Lista<\/strong>/);vm.runInContext("toggleStudentView()",context);assert.match(app.innerHTML,/<table class="student-table"/);assert.match(app.innerHTML,/data-ui="student-detail" data-id="s"/);assert.match(app.innerHTML,/Exportar Excel/);assert.equal(vm.runInContext("studentViewGesture(8,-40)&&studentViewGesture(0,40)&&!studentViewGesture(60,20)",context),true);vm.runInContext("toggleStudentView()",context);assert.match(app.innerHTML,/data-student-card/);
 assert.match(app.innerHTML,/data-ui="import-students"/);
 vm.runInContext('tab="Agenda";render()',context);assert.match(app.innerHTML,/data-ui="import-classes"/);
 assert.doesNotMatch(app.innerHTML,/Importar clases o asistencia/);

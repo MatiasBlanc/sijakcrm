@@ -1,3 +1,5 @@
+const workspaceNavigation=$('#workspace-navigation');
+const desktopWorkspace=window.matchMedia('(min-width:960px)');
 const navPages=[
  ["Inicio","M3 10l9-7 9 7v10h-6v-6H9v6H3z"],
  ["Agenda","M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2 M7 3v4 M17 3v4 M3 10h18 M7 14h4 M7 17h3"],
@@ -6,6 +8,17 @@ const navPages=[
  ["Más","M5 12h.01 M12 12h.01 M19 12h.01"]
 ];
 const navIcon=path=>'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg>';
-const primaryNav=()=>'<nav class="workspace-nav" aria-label="Navegación principal">'+navPages.map(([name,path])=>'<button type="button" data-action="tab" data-tab="'+name+'" '+(tab===name?'class="active" aria-current="page"':'')+'>'+navIcon(path)+'<span>'+tabLabel(name)+'</span></button>').join("")+'</nav>';
+function updateWorkspaceNavigation(){
+ if(!workspaceNavigation.firstElementChild){
+  workspaceNavigation.innerHTML='<nav class="workspace-nav" aria-label="Navegación principal">'+navPages.map(([name,path])=>'<button type="button" data-action="tab" data-tab="'+name+'">'+navIcon(path)+'<span>'+tabLabel(name)+'</span></button>').join('')+'</nav>';
+ }
+ workspaceNavigation.classList.toggle('in-detail',Boolean(uiDetail));
+ for(const button of workspaceNavigation.querySelectorAll('[data-tab]')){
+  const isActive=button.dataset.tab===tab;
+  button.classList.toggle('active',isActive);
+  if(isActive)button.setAttribute('aria-current','page');
+  else button.removeAttribute('aria-current');
+ }
+}
 const actionPanel=(label,content)=>'<details class="action-panel"><summary><span aria-hidden="true">＋</span> '+label+'<span class="action-chevron" aria-hidden="true">⌄</span></summary><div class="action-content">'+content+'</div></details>';
 

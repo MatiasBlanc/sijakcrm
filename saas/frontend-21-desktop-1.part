@@ -1,0 +1,59 @@
+const desktopStyles=document.createElement('style');
+desktopStyles.textContent=`
+.desktop-add-label{display:none}
+.home-layout,.home-tasks,.home-schedule,.home-pending,.agenda-layout,.finance-layout,.finance-overview-column{display:contents}
+
+@media(min-width:960px){
+ body.signed-in{--workspace-gutter:clamp(24px,3vw,48px);--workspace-gap:clamp(20px,2.4vw,36px)}
+ body.signed-in > header{padding:12px max(var(--workspace-gutter),calc((100vw - 1440px) / 2 + var(--workspace-gutter)));background:#fff}
+ body.signed-in > main{display:grid;grid-template-columns:clamp(174px,16vw,220px) minmax(0,1fr);grid-template-rows:auto 1fr;column-gap:var(--workspace-gap);align-items:start;max-width:1440px;padding:28px var(--workspace-gutter) 48px}
+ body.signed-in #status{grid-column:2;grid-row:1}
+ body.signed-in #app{grid-column:2;grid-row:2;min-width:0}
+ body.signed-in #workspace-navigation{grid-column:1;grid-row:1 / span 2;position:sticky;top:20px;max-height:calc(100dvh - 40px);overflow-y:auto}
+ body.signed-in .workspace-nav{display:grid;gap:4px;align-items:stretch;width:100%;margin:0;padding:8px;border-color:var(--border);border-radius:14px;box-shadow:none}
+ body.signed-in .workspace-nav button{justify-content:flex-start;gap:11px;min-height:46px;padding:10px 12px;border-radius:8px}
+ body.signed-in .workspace-nav button:hover{background:var(--surface)}
+ body.signed-in .workspace-nav button.active{background:#eaf5cb;color:var(--carbon);font-weight:750}
+ body.signed-in .workspace-nav button.active svg{background:none;margin:0;padding:0;box-sizing:border-box}
+ body.signed-in .workspace-nav button:focus-visible{outline:2px solid var(--carbon);outline-offset:-2px}
+
+ body.signed-in .page-heading{margin-bottom:22px}
+ body.signed-in .page-heading h1{font-size:36px}
+ body.signed-in .ui-add-menu{width:auto}
+ body.signed-in .ui-add-menu .ui-add{display:flex;align-items:center;justify-content:center;gap:7px;width:auto;min-height:44px;height:auto;padding:9px 14px;border-radius:10px;box-shadow:none;white-space:nowrap}
+ body.signed-in .ui-add-menu .ui-add svg{width:20px;height:20px;flex:none}
+ body.signed-in .desktop-add-label{display:inline}
+
+ body.signed-in .ui-metric-line{gap:12px;border:0;margin-bottom:18px}
+ body.signed-in .ui-metric-line>div{padding:14px 16px;background:#fff;border:1px solid var(--border);border-radius:12px;overflow-wrap:anywhere}
+ .home-layout,.agenda-layout,.finance-layout{display:grid;align-items:start;gap:16px}
+ .home-layout:has(.home-tasks):has(.home-schedule),.agenda-layout:has([data-agenda-section="classes"]):has([data-agenda-section="events"]),.finance-layout{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .home-tasks,.finance-overview-column{display:grid;gap:14px;min-width:0}
+ body.signed-in .home-layout :is(.home-tasks>section,.home-schedule),body.signed-in .agenda-section{display:block;min-width:0;margin:0;padding:16px;background:#fff;border:1px solid var(--border);border-radius:14px}
+ body.signed-in .home-layout :is(.ui-section-heading,.ui-section-title){margin:0}
+ body.signed-in .home-layout p{margin:8px 0 0}
+ body.signed-in .home-layout .ui-row:last-child,body.signed-in .agenda-day-list .agenda-activity:last-child{border-bottom:0}
+ body.signed-in .home-layout .today-attendance .ui-row{margin:10px 0 0;padding:12px}
+ body.signed-in .home-layout .today-attendance .ui-row>span:first-child{min-width:0}
+
+ body.signed-in .agenda-day-empty{grid-column:1 / -1;margin:0}
+ body.signed-in .agenda-week-nav{margin:10px 0 16px;padding:6px;background:#fff;border:1px solid var(--border);border-radius:12px}
+ body.signed-in .agenda-week-nav .ui-week{gap:6px}
+ body.signed-in .agenda-arrow:hover,body.signed-in .ui-week button:not(.active):hover,body.signed-in .agenda-activity:hover{background:var(--surface)}
+
+ body.signed-in .ui-search{max-width:480px}
+ body.signed-in #ui-student-list{margin-top:12px}
+ body.signed-in .student-table{width:100%;min-width:520px}
+ body.signed-in .student-table tbody tr:hover,body.signed-in .student-table tbody tr:focus-within{background:#f7f8f1}
+ body.signed-in .student-pagination{justify-content:flex-end}
+
+ body.signed-in .finance-period{grid-column:1 / -1;justify-self:start;margin:0;gap:12px}
+ body.signed-in .finance-period strong{text-align:center}
+ body.signed-in .finance-summary,body.signed-in .bulk-pay-entry,body.signed-in .finance-links{margin:0}
+ body.signed-in .finance-summary strong{overflow-wrap:anywhere}
+ body.signed-in .finance-links .ui-row:hover,body.signed-in .home-layout .ui-row:not([data-session-view]):hover{background:#f7f8f1}
+ body.signed-in .finance-links .ui-row-tail,body.signed-in .home-layout .ui-row-tail{font-variant-numeric:tabular-nums}
+}
+@media(prefers-reduced-motion:reduce){.ui-add-menu summary svg{transition:none}}
+`;
+document.head.append(desktopStyles);

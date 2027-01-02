@@ -12,9 +12,10 @@ function render(){
  const overdueDues=openDues.filter(x=>x.due_on<today),futureDues=openDues.filter(x=>x.due_on>=today),hasBalance=studentSubs.filter(s=>s.paid_until&&Date.parse(s.paid_until)<=now&&!['cancelled','failed'].includes(s.status));
  const badge=trial?'Prueba gratuita hasta '+date(a.trial_until):paid?'Activa hasta '+date(a.paid_until):'Pendiente de activación',choices=me.memberships.map(x=>x.academies);
  document.body.classList.add('signed-in');
+ updateWorkspaceNavigation();
  $('#account').innerHTML=choices.length>1?'<select id="academy" aria-label="Cambiar academia">'+opts(choices,x=>x.name)+'</select>':'<span class="academy-name">'+(logoSrc(a.logo_data)?'<img class="header-academy-logo" src="'+esc(a.logo_data)+'" alt="">':'')+esc(a.name)+'</span>';
  if(choices.length>1)$('#academy').value=a.id;
- if(agendaLoading(d)){app.innerHTML=(uiDetail?uiHeading('Agenda'):primaryNav()+'<h1>Agenda</h1>')+'<p class="muted" role="status">Cargando agenda…</p>';return;}
+ if(agendaLoading(d)){app.innerHTML=(uiDetail?uiHeading('Agenda'):'<h1>Clases</h1>')+'<p class="muted" role="status">Cargando agenda…</p>';return;}
  const billing=trial?'<p class="membership-price">'+clp(me.price)+' / mes después de la prueba</p>':paid?'':me.price&&billingEnabled?'<p class="membership-price">'+clp(me.price)+' / mes</p><button data-action="subscribe-platform">'+(platform?'Continuar contratación':'Activar membresía')+'</button>':uiEmpty('Contratación no disponible');
  const locked=()=>{uiDetail=null;tab='Más';morePage='membership';refMode=null;refData=null;render();};
  const manager=isManager(),activePlans=plans.filter(p=>p.active!==false),assignments=d.assignments||[],availableStudents=students.filter(s=>!assignments.some(x=>x.student_id===s.id)&&!studentSubs.some(x=>x.student_id===s.id&&!['cancelled','failed'].includes(x.status))),canAssign=manager&&paid&&Array.isArray(d.assignments)&&availableStudents.length&&activePlans.length,canCharge=manager&&paid&&merchantBillingEnabled&&availableStudents.length&&activePlans.length&&d.connected;
