@@ -204,6 +204,27 @@ function strongPassword(p){return typeof p==="string"&&Array.from(p).length>=8&&
 async function reauthenticate(e,user,b){if(typeof b.current_password!=="string"||!b.current_password||b.current_password.length>128)fail(400,"Escribe tu contraseña actual.");let v;try{v=await auth(e,"token?grant_type=password","POST",{email:user.email,password:b.current_password})}catch(err){if(err.status===401)fail(400,"La contraseña actual no es correcta.");throw err}if(v.user?.id!==user.id||!v.access_token)fail(403,"No se pudo verificar tu identidad.");return v}
 const profileView=u=>({full_name:String(u.user_metadata?.full_name||u.user_metadata?.name||""),phone:String(u.user_metadata?.phone||""),occupation:occupations.includes(u.user_metadata?.occupation)?u.user_metadata.occupation:"",can_change_credentials:!Array.isArray(u.identities)||u.identities.some(x=>x.provider==="email")});
 async function patchOne(e,t,params,data){const rows=await update(e,t,params,data);if(!rows?.length)fail(404,"Registro no encontrado");return json({ok:true})}
+const adminActions=new Set(["session","accounts","account","pages","save-plan","archive-plan","save-discount","archive-discount","apply-discount","remove-discount","assign-membership","revoke-membership","save-page","grant-staff","revoke-staff"]);
+function optionalAdminText(value,max){if(value==null||value==="")return "";if(typeof value!=="string"||value.length>max)fail(400,"Dato inválido");return value.trim()}
+function optionalAdminDate(value){if(value==null||value==="")return null;if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value))fail(400,"Fecha inválida");return value}
+function adminPayload(b){
+ if(!b||typeof b!=="object"||Array.isArray(b)||!adminActions.has(b.action))fail(400,"Solicitud inválida");
+ const data={};
+ const id=key=>{if(!uuid(b[key]))fail(400,"Identificador inválido");data[key]=b[key].toLowerCase()};
+ if(b.action==="session")return data;
+ if(b.action==="accounts"||b.action==="pages"){data.q=optionalAdminText(b.q,80);return data}
+ if(b.action==="account"||b.action==="remove-discount"){id("academy_id");return data}
+ if(b.action==="archive-plan"){const planId=text(b.plan_id,32).toLowerCase();if(!/^[a-z][a-z0-9-]{1,31}$/.test(planId))fail(400,"Plan inválido");data.plan_id=planId;return data}
+ if(b.action==="save-plan"){const planId=text(b.plan_id,32).toLowerCase();if(!/^[a-z][a-z0-9-]{1,31}$/.test(planId))fail(400,"Identificador de plan inválido");data.plan_id=planId;data.name=text(b.name,80);if(data.name.length<2)fail(400,"Nombre demasiado corto");data.price=positive(Number(b.price),10000000);data.students=positive(Number(b.students),100000);if(typeof b.active!=="boolean"||typeof b.recommended!=="boolean")fail(400,"Revisa el estado del plan");data.active=b.active;data.recommended=b.recommended;return data}
+ if(b.action==="archive-discount"){id("discount_id");return data}
+ if(b.action==="save-discount"){data.code=text(b.code,32).toUpperCase();if(!/^[A-Z0-9][A-Z0-9-]{2,31}$/.test(data.code))fail(400,"Código inválido");data.name=text(b.name,80);if(data.name.length<2)fail(400,"Nombre demasiado corto");if(!["percent","fixed","months"].includes(b.kind))fail(400,"Tipo de descuento inválido");data.kind=b.kind;data.value=positive(Number(b.value),b.kind==="percent"?100:b.kind==="months"?12:10000000);data.starts_on=optionalAdminDate(b.starts_on);data.ends_on=optionalAdminDate(b.ends_on);if(data.starts_on&&data.ends_on&&data.ends_on<data.starts_on)fail(400,"La fecha de término es anterior al inicio");data.max_redemptions=b.max_redemptions==null||b.max_redemptions===""?null:positive(Number(b.max_redemptions),100000);if(typeof b.active!=="boolean")fail(400,"Revisa el estado del descuento");data.active=b.active;data.note=optionalAdminText(b.note,240);if(b.discount_id)id("discount_id");return data}
+ if(b.action==="apply-discount"){id("academy_id");id("discount_id");return data}
+ if(b.action==="assign-membership"){id("academy_id");const planId=text(b.plan_id,32).toLowerCase();if(!/^[a-z][a-z0-9-]{1,31}$/.test(planId))fail(400,"Plan inválido");data.plan_id=planId;data.months=positive(Number(b.months),24);if(b.discount_id)id("discount_id");data.note=optionalAdminText(b.note,240);return data}
+ if(b.action==="revoke-membership"){id("academy_id");if(b.grant_id)id("grant_id");return data}
+ if(b.action==="save-page"){id("academy_id");data.slug=text(b.slug,60).toLowerCase();if(!/^[a-z0-9][a-z0-9-]{2,59}$/.test(data.slug))fail(400,"Enlace inválido");data.description=optionalAdminText(b.description,1000);data.promotion=optionalAdminText(b.promotion,140);data.promotion_until=data.promotion?optionalAdminDate(b.promotion_until):null;if(data.promotion&&!data.promotion_until)fail(400,"Incluye una fecha de término para la promoción");if(typeof b.published!=="boolean"||typeof b.show_prices!=="boolean")fail(400,"Revisa la publicación");data.published=b.published;data.show_prices=b.show_prices;return data}
+ if(b.action==="grant-staff"||b.action==="revoke-staff"){data.email=email(b.email);if(b.action==="grant-staff"){if(!["owner","operator"].includes(b.role))fail(400,"Rol inválido");data.role=b.role}return data}
+ return data;
+}
 async function route(e,r){const u=new URL(r.url),path=u.pathname,m=r.method;
  if(!path.startsWith("/api/"))return e.ASSETS.fetch(r);
  if(path==="/api/health"){const configured=!!(e.SUPABASE_URL&&e.SUPABASE_PUBLISHABLE_KEY&&(e.SUPABASE_SERVICE_ROLE_KEY||e.SUPABASE_PROXY_URL&&e.SUPABASE_PROXY_SECRET));let database=false;if(configured)try{await sb(e,"academies?select=id&limit=0");database=true}catch{}return json({service:"sijakCRM",configured,database,google:e.GOOGLE_AUTH_ENABLED==="true",billing:billingReady(e),merchantBilling:merchantReady(e)});}
@@ -269,6 +290,7 @@ async function route(e,r){const u=new URL(r.url),path=u.pathname,m=r.method;
  const user=await getUser(e,r);
  if(path==="/api/auth/password"&&m==="POST"){const b=await reqBody(r);if(!strongPassword(b.password))fail(400,"La contraseña debe tener al menos 8 caracteres.");await auth(e,"user","PUT",{password:b.password},getToken(r));return json({ok:true})}
  const userRpc=async(name,action,data={})=>{const result=await call(required(e,"SUPABASE_URL")+"/rest/v1/rpc/"+name,{method:"POST",headers:{apikey:required(e,"SUPABASE_PUBLISHABLE_KEY"),Authorization:"Bearer "+getToken(r),"Content-Type":"application/json"},body:JSON.stringify({p_action:action,p_data:data})});if(result?.error)fail(400,result.error);return result};
+ if(path==="/api/admin"&&(m==="GET"||m==="POST")){const allow=String(e.PLATFORM_ADMIN_EMAILS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);if(allow.length&&!allow.includes(String(user.email||"").toLowerCase()))fail(403,"Sin acceso de plataforma");const b=m==="GET"?{action:"session"}:await reqBody(r);return json(await userRpc("crm_platform_admin",b.action,adminPayload(b)))}
  if(path==="/api/class-session"&&m==="POST"){
   const b=await reqBody(r);if(!uuid(b.academy_id)||!uuid(b.class_id)||!["notes","attendance","attendance-all"].includes(b.action))fail(400,"Solicitud inválida");
   const {a,m:member}=await tenant(e,user,b.academy_id,false,true);

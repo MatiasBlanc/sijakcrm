@@ -1,0 +1,123 @@
+const adminValue=id=>document.getElementById(id)?.value??"";
+const adminChecked=id=>Boolean(document.getElementById(id)?.checked);
+async function adminCall(action,data={}){return api("admin",{action,...data})}
+async function loadAdminSession(){adminSession=await adminCall("session")}
+async function loadAdminLists(){
+ const [accounts,pages]=await Promise.all([adminCall("accounts",{q:adminQuery}),adminCall("pages",{q:adminPageQuery})]);
+ adminAccounts=accounts.accounts||[];adminPages=pages.pages||[];
+ if(adminAccount?.account?.id){try{adminAccount=await adminCall("account",{academy_id:adminAccount.account.id})}catch{adminAccount=null}}
+}
+async function adminRefresh(){await loadAdminSession();await loadAdminLists();renderAdmin()}
+function adminLogin(message=""){
+ document.body.classList.add("auth-page");
+ $("#account").innerHTML="";
+ app.innerHTML=authShell('<h1>Administración SIJAK</h1><p>Solo el equipo de plataforma.</p>'+(message?'<p class="error">'+esc(message)+'</p>':'')+'<form id="admin-login">'+authField("Correo electrónico","email","email",'required maxlength="254" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false"')+passwordField("current-password")+'<button class="submit" type="submit">Entrar</button></form><p class="admin-help"><a href="/">Volver al CRM</a></p>');
+}
+function adminDenied(message){
+ document.body.classList.add("auth-page");
+ $("#account").innerHTML="";
+ app.innerHTML=authShell('<h1>Sin acceso de plataforma</h1><p>'+esc(message||"Esta cuenta no está autorizada.")+'</p><p>Un propietario debe autorizar el correo antes de entrar.</p><button type="button" class="secondary" data-admin="logout">Usar otra cuenta</button>');
+}
+async function platformAdmin(){
+ document.title="SIJAK · Administración";
+ $("#workspace-navigation").innerHTML="";
+ document.body.classList.remove("signed-in");
+ app.innerHTML='<p class="muted">Cargando administración…</p>';
+ try{await adminRefresh()}catch(error){if(error.code===401)adminLogin();else adminDenied(error.message)}
+}
+async function adminRun(fn){
+ if(busy)return;
+ busy=true;status.textContent="";
+ try{await fn()}catch(error){if(error.code===401)adminLogin(error.message);else msg(error.message)}
+ finally{busy=false}
+}
+function fillPlan(plan){
+ document.getElementById("plan-id").value=plan.id;
+ document.getElementById("plan-name").value=plan.name;
+ document.getElementById("plan-price").value=plan.price;
+ document.getElementById("plan-students").value=plan.students;
+ document.getElementById("plan-active").checked=Boolean(plan.active);
+ document.getElementById("plan-recommended").checked=Boolean(plan.recommended);
+}
+function fillDiscount(item){
+ document.getElementById("discount-id").value=item?.id||"";
+ document.getElementById("discount-code").value=item?.code||"";
+ document.getElementById("discount-name").value=item?.name||"";
+ document.getElementById("discount-kind").value=item?.kind||"percent";
+ document.getElementById("discount-value").value=item?.value||"";
+ document.getElementById("discount-max").value=item?.max_redemptions||"";
+ document.getElementById("discount-start").value=item?.starts_on||"";
+ document.getElementById("discount-end").value=item?.ends_on||"";
+ document.getElementById("discount-note").value=item?.note||"";
+ document.getElementById("discount-active").checked=item?Boolean(item.active):true;
+}
+function fillPage(page){
+ const form=document.getElementById("admin-page-form");
+ form.hidden=false;
+ document.getElementById("admin-page-title").textContent="Página de "+page.name;
+ document.getElementById("page-academy").value=page.academy_id;
+ document.getElementById("page-slug").value=page.slug||"";
+ document.getElementById("page-description").value=page.description||"";
+ document.getElementById("page-promotion").value=page.promotion||"";
+ document.getElementById("page-until").value=page.promotion_until||"";
+ document.getElementById("page-published").checked=Boolean(page.published);
+ document.getElementById("page-prices").checked=Boolean(page.show_prices);
+ form.scrollIntoView({block:"nearest"});
+}
+document.addEventListener("submit",event=>{
+ if(event.target?.id!=="admin-login")return;
+ event.preventDefault();event.stopPropagation();
+ adminRun(async()=>{
+  const form=event.target;
+  await api("login",{email:form.elements.email.value,password:form.elements.password.value});
+  await adminRefresh();
+ });
+});
+document.addEventListener("click",event=>{
+ const button=event.target?.closest?.("[data-admin]");
+ if(!button||button.closest("#admin-login"))return;
+ const command=button.dataset.admin;
+ if(command==="section"){adminSection=button.dataset.section;adminAccount=adminSection==="accounts"?adminAccount:null;renderAdmin();return}
+ if(command==="logout"){adminRun(async()=>{try{await api("logout",{})}catch{}adminSession=null;adminAccount=null;adminLogin()});return}
+ adminRun(async()=>{
+  if(command==="search-accounts"){adminQuery=adminValue("admin-query").trim();const result=await adminCall("accounts",{q:adminQuery});adminAccounts=result.accounts||[];renderAdmin();return}
+  if(command==="search-pages"){adminPageQuery=adminValue("admin-page-query").trim();const result=await adminCall("pages",{q:adminPageQuery});adminPages=result.pages||[];renderAdmin();return}
+  if(command==="open-account"){adminAccount=await adminCall("account",{academy_id:button.dataset.id});renderAdmin();return}
+  if(command==="close-account"){adminAccount=null;renderAdmin();return}
+  if(command==="assign"){
+   const payload={academy_id:adminAccount.account.id,plan_id:adminValue("admin-plan"),months:Number(adminValue("admin-months")),note:adminValue("admin-note")};
+   const discount=adminValue("admin-discount");if(discount)payload.discount_id=discount;
+   const result=await adminCall("assign-membership",payload);
+   await adminRefresh();msg("Membresía asignada hasta "+date(result.ends_at)+". No se generó un cobro.",true);return
+  }
+  if(command==="revoke-grant"||command==="revoke-all"){
+   if(!confirm(command==="revoke-all"?"¿Quitar todas las membresías manuales de esta cuenta? No cancela Mercado Pago.":"¿Quitar esta asignación? No cancela Mercado Pago."))return;
+   await adminCall("revoke-membership",{academy_id:adminAccount.account.id,...(command==="revoke-grant"?{grant_id:button.dataset.id}:{})});
+   await adminRefresh();msg("Membresía manual retirada.",true);return
+  }
+  if(command==="apply-discount"){await adminCall("apply-discount",{academy_id:adminAccount.account.id,discount_id:adminValue("admin-apply-discount")});await adminRefresh();msg("Descuento aplicado a la cuenta.",true);return}
+  if(command==="remove-discount"){await adminCall("remove-discount",{academy_id:adminAccount.account.id});await adminRefresh();msg("Descuento retirado.",true);return}
+  if(command==="edit-plan"){fillPlan(adminSession.plans.find(plan=>plan.id===button.dataset.id)||{});return}
+  if(command==="save-plan"||command==="archive-plan"){
+   const planId=adminValue("plan-id").trim().toLowerCase();
+   if(command==="archive-plan"){if(!planId||!confirm("¿Archivar esta membresía? No borra accesos ya asignados."))return;await adminCall("archive-plan",{plan_id:planId})}
+   else await adminCall("save-plan",{plan_id:planId,name:adminValue("plan-name").trim(),price:Number(adminValue("plan-price")),students:Number(adminValue("plan-students")),active:adminChecked("plan-active"),recommended:adminChecked("plan-recommended")});
+   await adminRefresh();msg(command==="archive-plan"?"Membresía archivada.":"Membresía guardada.",true);return
+  }
+  if(command==="edit-discount"){fillDiscount(adminSession.discounts.find(item=>item.id===button.dataset.id));return}
+  if(command==="new-discount"){fillDiscount(null);return}
+  if(command==="save-discount"||command==="archive-discount"){
+   const discountId=adminValue("discount-id");
+   if(command==="archive-discount"){if(!discountId||!confirm("¿Archivar este descuento?"))return;await adminCall("archive-discount",{discount_id:discountId})}
+   else{const payload={code:adminValue("discount-code").trim().toUpperCase(),name:adminValue("discount-name").trim(),kind:adminValue("discount-kind"),value:Number(adminValue("discount-value")),starts_on:adminValue("discount-start"),ends_on:adminValue("discount-end"),max_redemptions:adminValue("discount-max")?Number(adminValue("discount-max")):null,note:adminValue("discount-note").trim(),active:adminChecked("discount-active")};if(discountId)payload.discount_id=discountId;await adminCall("save-discount",payload)}
+   await adminRefresh();msg(command==="archive-discount"?"Descuento archivado.":"Descuento guardado.",true);return
+  }
+  if(command==="edit-page"){fillPage(adminPages.find(page=>page.academy_id===button.dataset.id)||{academy_id:button.dataset.id,name:"Página"});return}
+  if(command==="save-page"){
+   await adminCall("save-page",{academy_id:adminValue("page-academy"),slug:adminValue("page-slug").trim().toLowerCase(),description:adminValue("page-description").trim(),promotion:adminValue("page-promotion").trim(),promotion_until:adminValue("page-until"),published:adminChecked("page-published"),show_prices:adminChecked("page-prices")});
+   await adminRefresh();msg("Página pública actualizada.",true);return
+  }
+  if(command==="grant-staff"){await adminCall("grant-staff",{email:adminValue("staff-email").trim(),role:adminValue("staff-role")});await adminRefresh();msg("Cuenta autorizada.",true);return}
+  if(command==="revoke-staff"){if(!confirm("¿Quitar el acceso de plataforma a "+button.dataset.email+"?"))return;await adminCall("revoke-staff",{email:button.dataset.email});await adminRefresh();msg("Acceso retirado.",true)}
+ });
+});

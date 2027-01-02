@@ -482,3 +482,21 @@ try {
  assert.equal((await send('operations',{action:'summary',academy_id:aid})).status,200);assert.ok(seen.route.endsWith('crm_operations'));
 }finally{globalThis.fetch=originalFetch}
 console.log('OK: community API authentication, origin, paging, chat, queue and cash controls.');
+{
+ const adminEnv={...env,SUPABASE_URL:'https://example.invalid',SUPABASE_PUBLISHABLE_KEY:'test'};
+ let adminBody=null,rpcCalls=0;
+ const original=globalThis.fetch;
+ const post=(body,e=adminEnv,cookie='sijak_session=mock')=>worker.fetch(new Request(env.APP_ORIGIN+'/api/admin',{method:'POST',headers:{origin:env.APP_ORIGIN,'content-type':'application/json',...(cookie?{cookie}:{})},body:JSON.stringify(body)}),e);
+ try{
+  globalThis.fetch=async(url,opts)=>{const u=new URL(url);if(u.pathname==='/auth/v1/user')return Response.json({id:'11111111-1111-4111-8111-111111111111',email:'ops@example.invalid',email_confirmed_at:'2026-12-27'});if(u.pathname.endsWith('/rpc/crm_platform_admin')){rpcCalls++;adminBody=JSON.parse(opts.body);assert.equal(opts.headers.Authorization,'Bearer mock');return Response.json({role:'owner'})}throw Error('unexpected '+u.pathname)};
+  assert.equal((await post({action:'session'},adminEnv,'')).status,401);
+  assert.equal((await post({action:'drop'})).status,400);
+  assert.equal(rpcCalls,0);
+  const saved=await post({action:'save-plan',plan_id:'Dojo',name:'Dojo',price:29990,students:100,active:true,recommended:false});
+  assert.equal(saved.status,200);assert.equal(adminBody.p_action,'save-plan');assert.equal(adminBody.p_data.plan_id,'dojo');assert.equal(adminBody.p_data.price,29990);
+  assert.equal((await post({action:'assign-membership',academy_id:'not-a-uuid',plan_id:'dojo',months:1})).status,400);
+  assert.equal((await post({action:'session'},{...adminEnv,PLATFORM_ADMIN_EMAILS:'other@example.invalid'})).status,403);
+  assert.equal(rpcCalls,1);
+ }finally{globalThis.fetch=original}
+}
+console.log('OK: administración de plataforma exige sesión, valida la acción y respeta la lista de correos.');

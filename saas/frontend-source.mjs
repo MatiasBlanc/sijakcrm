@@ -34,6 +34,8 @@ export const frontendParts = [
   "frontend-19-assistant-1.part",
   "frontend-20-focus-1.part",
   "frontend-21-desktop-1.part",
+  "frontend-22-admin-1.part",
+  "frontend-22-admin-2.part"
 ];
 export function assembleFrontend(){
  const read=name=>readFileSync(new URL(name,import.meta.url),'utf8');
